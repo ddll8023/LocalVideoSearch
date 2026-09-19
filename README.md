@@ -137,14 +137,17 @@ uv run --directory backend uvicorn app.main:app \
   --reload
 ```
 
-Windows 也可以运行 `start-backend.bat`（默认监听 `0.0.0.0`）。单独打开前端而不启动 Electron 时，需要同时运行此后端服务。
+macOS 可运行 `./start-backend.command`，Windows 可运行 `start-backend.bat`，两者默认监听 `0.0.0.0`。单独打开前端而不启动 Electron 时，需要同时运行此后端服务。
 
 ### 局域网访问（仅开发态）
 
 开发态启动脚本默认监听全部网卡，同网段设备直接用 `http://<局域网 IP>:4739` 打开即可；打包后的桌面应用仍只监听本机回环。
 
 - 一键脚本：`./start-dev.command`（macOS）、`start-dev.bat`（Windows）会同时开放前端与后端。
-- 仅前端：`./start-frontend.command`（macOS）、`start-frontend.bat`（Windows），此时需另外启动监听 `0.0.0.0` 的后端。
+- 仅前端：`./start-frontend.command`（macOS）、`start-frontend.bat`（Windows）。
+- 仅后端：`./start-backend.command`（macOS）、`start-backend.bat`（Windows），默认监听 `0.0.0.0:4740`。
+
+只跑前端脚本时后端不会自动启动，需另外运行上面两种后端脚本之一；否则页面能打开但所有接口都会失败。
 
 ```bash
 # 手动启动监听全部网卡的后端
@@ -238,7 +241,8 @@ VideoSearch/
 | `start-dev.bat`（Windows） | 同上 |
 | `start-frontend.command`（macOS） | 仅启动 Vite 开发服务，监听全部网卡 |
 | `start-frontend.bat`（Windows） | 同上 |
-| `start-backend.bat`（Windows） | 仅启动后端，供单独调试，默认监听 `0.0.0.0` |
+| `start-backend.command`（macOS） | 仅启动后端，供单独调试，默认监听 `0.0.0.0` |
+| `start-backend.bat`（Windows） | 同上 |
 
 ### 前端
 
