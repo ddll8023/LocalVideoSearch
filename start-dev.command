@@ -1,7 +1,7 @@
 #!/bin/bash
 # VideoSearch Dev Launcher (macOS)
 # 双击此文件即可启动开发环境
-# 设置 DEV_LAN=1 后 Vite 与后端同时监听全部网卡，供局域网访问
+# Vite 与后端监听全部网卡，本机与局域网均可访问
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$PROJECT_DIR"
@@ -44,24 +44,24 @@ release_port 4739
 release_port 4740
 echo ""
 
-VITE_ARGS=()
+export API_HOST=0.0.0.0
+LAN_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null)
 
-if [ "$DEV_LAN" = "1" ]; then
-    export API_HOST=0.0.0.0
-    VITE_ARGS+=(--host 0.0.0.0)
-    LAN_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null)
-    echo "[模式] 局域网：http://${LAN_IP:-<本机局域网 IP>}:4739（后端同时监听 0.0.0.0:4740）"
+if [ -n "$LAN_IP" ]; then
+    echo "[地址] 本机：http://127.0.0.1:4739（后端 127.0.0.1:4740）"
+    echo "[地址] 局域网：http://$LAN_IP:4739（后端 $LAN_IP:4740）"
 else
-    echo "[模式] 本机：http://127.0.0.1:4739（设置 DEV_LAN=1 可开放局域网访问）"
+    echo "[地址] 本机：http://127.0.0.1:4739（后端 127.0.0.1:4740）"
+    echo "[地址] 局域网：未识别到局域网地址，可用 ipconfig getifaddr en0 确认"
 fi
 echo ""
 
 echo "[1/2] Starting Vite dev server ..."
-(cd frontend && npm run dev -- "${VITE_ARGS[@]}") &
+(cd frontend && npm run dev) &
 
 sleep 3
 
-echo "[2/2] Starting Electron (auto-starts backend on ${API_HOST:-127.0.0.1}:4740) ..."
+echo "[2/2] Starting Electron (auto-starts backend on 0.0.0.0:4740) ..."
 cd "$PROJECT_DIR"
 npm run electron
 

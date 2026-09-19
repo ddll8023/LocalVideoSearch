@@ -112,16 +112,14 @@ uv sync --directory backend --group build
 start-dev.bat
 ```
 
-两个脚本都会先启动前端开发服务，再启动 Electron；Electron 会自动启动本地 FastAPI 后端。
-
-默认仅本机可访问；在命令前加 `DEV_LAN=1`（Windows 为 `set DEV_LAN=1`）可同时开放局域网访问，见[局域网访问](#局域网访问仅开发态)。
+两个脚本都会先启动前端开发服务，再启动 Electron；Electron 会自动启动本地 FastAPI 后端。Vite 与后端均监听全部网卡，本机与同网段设备都可访问，详见[局域网访问](#局域网访问仅开发态)。
 
 ### 手动启动
 
 使用两个终端，在项目根目录分别执行：
 
 ```bash
-# 终端 1：前端开发服务
+# 终端 1：前端开发服务（监听全部网卡，端口 4739）
 npm --prefix frontend run dev
 ```
 
@@ -139,60 +137,30 @@ uv run --directory backend uvicorn app.main:app \
   --reload
 ```
 
-Windows 也可以运行 `start-backend.bat`。单独打开前端而不启动 Electron 时，需要同时运行此后端服务。
+Windows 也可以运行 `start-backend.bat`（默认监听 `0.0.0.0`）。单独打开前端而不启动 Electron 时，需要同时运行此后端服务。
 
 ### 局域网访问（仅开发态）
 
-桌面打包产物默认仍只监听本机回环地址，以下方式只用于在手机或同网段浏览器中访问开发态页面。
+开发态启动脚本默认监听全部网卡，同网段设备直接用 `http://<局域网 IP>:4739` 打开即可；打包后的桌面应用仍只监听本机回环。
 
-**一键脚本**
-
-macOS：
-
-```bash
-DEV_LAN=1 ./start-dev.command     # Vite + Electron，后端同时监听 0.0.0.0:4740
-DEV_LAN=1 ./start-frontend.command  # 仅前端；需另起监听 0.0.0.0 的后端
-```
-
-Windows：
-
-```bat
-set DEV_LAN=1 && start-dev.bat
-set DEV_LAN=1 && start-frontend.bat
-```
-
-脚本会打印本机局域网访问地址（`http://<局域网 IP>:4739`）。仅用 `start-frontend` 时，后端需单独开放：
+- 一键脚本：`./start-dev.command`（macOS）、`start-dev.bat`（Windows）会同时开放前端与后端。
+- 仅前端：`./start-frontend.command`（macOS）、`start-frontend.bat`（Windows），此时需另外启动监听 `0.0.0.0` 的后端。
 
 ```bash
-API_HOST=0.0.0.0 uv run --directory backend uvicorn app.main:app \
-  --host 0.0.0.0 \
-  --port 4740 \
-  --reload
-```
-
-Windows 可执行 `set API_HOST=0.0.0.0` 后再运行 `start-backend.bat`。
-
-**手动命令**
-
-```bash
-# 终端 1：监听全部网卡的后端
+# 手动启动监听全部网卡的后端
 uv run --directory backend uvicorn app.main:app \
   --host 0.0.0.0 \
   --port 4740 \
   --reload
 ```
 
-```bash
-# 终端 2：监听全部网卡的 Vite 开发服务
-npm --prefix frontend run dev:lan
-```
-
-在另一台设备浏览器中打开 `http://<局域网 IP>:4739`（macOS 可用 `ipconfig getifaddr en0` 查看地址）。页面会按当前访问主机名自动推导后端地址 `http://<局域网 IP>:4740`，无需额外配置；如需指向其他后端，可设置 `VITE_API_BASE_URL`。
+查看本机局域网地址：macOS 用 `ipconfig getifaddr en0`，Windows 用 `ipconfig` 查看 IPv4 地址。页面会按当前访问主机名自动推导后端地址 `http://<局域网 IP>:4740`，无需额外配置；如需指向其他后端，可设置 `VITE_API_BASE_URL`。
 
 注意：
 
 - 首次监听 `0.0.0.0` 时系统可能弹出防火墙授权提示，需允许访问。
-- 后端未做身份认证，同网段设备可以读写收藏、历史、资源站配置和系统日志，仅建议在可信网络中临时开启。
+- 后端未做身份认证，同网段设备可以读写收藏、历史、资源站配置和系统日志，仅建议在可信网络中开启。
+- 只在本机使用时，可将后端限制为回环地址（`API_HOST=127.0.0.1`），前端仍可通过 `127.0.0.1:4739` 访问。
 - 局域网模式下 Electron 自身仍通过 `127.0.0.1:4740` 连接后端，不受影响。
 - 播放地址为资源站直链，能否播放取决于第三方站点的跨域策略，部分站点在浏览器中可能无法播放。
 
@@ -200,14 +168,14 @@ npm --prefix frontend run dev:lan
 
 | 服务 | 默认地址 | 说明 |
 |---|---|---|
-| Vite 开发服务 | `http://127.0.0.1:4739` | 仅开发态使用 |
-| FastAPI 本地服务 | `http://127.0.0.1:4740` | Electron 启动后端并等待健康检查通过 |
+| Vite 开发服务 | `http://0.0.0.0:4739` | 仅开发态使用；监听全部网卡，本机用 `127.0.0.1:4739` 访问 |
+| FastAPI 本地服务 | `http://127.0.0.1:4740` | Electron 启动后端并等待健康检查通过；开发脚本会改为监听 `0.0.0.0` |
 
 后端支持通过环境变量或 `backend/.env` 覆盖配置；Electron 桌面模式会明确传入固定主机、端口和应用数据目录。
 
 | 配置项 | 默认值 | 适用范围 |
 |---|---|---|
-| `API_HOST` | `127.0.0.1` | 后端监听地址；桌面模式默认回环，设为 `0.0.0.0` 可开放局域网（仅开发态） |
+| `API_HOST` | `127.0.0.1` | 后端监听地址；开发启动脚本会设为 `0.0.0.0`，打包桌面版未设置时保持回环 |
 | `API_PORT` | `4740` | 后端端口；桌面模式固定使用该端口 |
 | `APP_DATA_DIR` | 按平台推导 | 配置、数据库和日志的可写目录 |
 | `VITE_API_BASE_URL` | 按页面主机推导 | 不通过 Electron 运行前端时的后端地址；未设置时按当前页面主机名拼接 `4740` 端口 |
@@ -266,20 +234,17 @@ VideoSearch/
 
 | 脚本 | 作用 |
 |---|---|
-| `start-dev.command`（macOS） | 启动 Vite 与 Electron，Electron 自动拉起后端 |
+| `start-dev.command`（macOS） | 启动 Vite 与 Electron，Electron 自动拉起后端；前后端均监听全部网卡 |
 | `start-dev.bat`（Windows） | 同上 |
-| `start-frontend.command`（macOS） | 仅启动 Vite 开发服务 |
+| `start-frontend.command`（macOS） | 仅启动 Vite 开发服务，监听全部网卡 |
 | `start-frontend.bat`（Windows） | 同上 |
-| `start-backend.bat`（Windows） | 仅启动后端，供单独调试 |
-
-以上脚本默认只监听本机回环；设置 `DEV_LAN=1`（macOS 可写成 `DEV_LAN=1 ./start-dev.command`，Windows 先执行 `set DEV_LAN=1`）后监听全部网卡。`start-backend.bat` 用 `API_HOST` 控制监听地址。
+| `start-backend.bat`（Windows） | 仅启动后端，供单独调试，默认监听 `0.0.0.0` |
 
 ### 前端
 
 | 命令 | 作用 |
 |---|---|
-| `npm --prefix frontend run dev` | 启动 Vite 开发服务（仅本机回环） |
-| `npm --prefix frontend run dev:lan` | 启动 Vite 开发服务并监听全部网卡，供局域网访问 |
+| `npm --prefix frontend run dev` | 启动 Vite 开发服务，监听全部网卡 |
 | `npm --prefix frontend run build` | 构建前端生产文件 |
 | `npm --prefix frontend run preview` | 预览前端构建结果 |
 | `npm --prefix frontend run lint` | 检查前端 JavaScript 与 Vue 文件 |
