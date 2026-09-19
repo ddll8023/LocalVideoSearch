@@ -112,7 +112,7 @@ uv sync --directory backend --group build
 start-dev.bat
 ```
 
-两个脚本都会先启动前端开发服务，再启动 Electron；Electron 会自动启动本地 FastAPI 后端。Vite 与后端均监听全部网卡，本机与同网段设备都可访问，详见[局域网访问](#局域网访问仅开发态)。
+两个脚本都会先启动前端开发服务，再启动 Electron；Electron 会自动启动本地 FastAPI 后端。Vite 监听全部网卡，同网段设备可通过 `http://<局域网 IP>:4739` 访问，接口由 Vite 代理转发到本机后端，详见[局域网访问](#局域网访问仅开发态)。
 
 ### 手动启动
 
@@ -137,33 +137,34 @@ uv run --directory backend uvicorn app.main:app \
   --reload
 ```
 
-macOS 可运行 `./start-backend.command`，Windows 可运行 `start-backend.bat`，两者默认监听 `0.0.0.0`。单独打开前端而不启动 Electron 时，需要同时运行此后端服务。
+macOS 可运行 `./start-backend.command`，Windows 可运行 `start-backend.bat`，两者默认监听 `127.0.0.1`。单独打开前端而不启动 Electron 时，需要同时运行此后端服务。
 
 ### 局域网访问（仅开发态）
 
-开发态启动脚本默认监听全部网卡，同网段设备直接用 `http://<局域网 IP>:4739` 打开即可；打包后的桌面应用仍只监听本机回环。
+开发态只暴露前端开发服务：Vite 监听全部网卡，浏览器用同源路径 `/api/...` 请求接口，再由 Vite 代理转发到 `127.0.0.1:4740`。后端不需要监听局域网，打包后的桌面应用也仍只监听本机回环。
 
-- 一键脚本：`./start-dev.command`（macOS）、`start-dev.bat`（Windows）会同时开放前端与后端。
+- 一键脚本：`./start-dev.command`（macOS）、`start-dev.bat`（Windows）同时启动前端、Electron 与后端。
 - 仅前端：`./start-frontend.command`（macOS）、`start-frontend.bat`（Windows）。
-- 仅后端：`./start-backend.command`（macOS）、`start-backend.bat`（Windows），默认监听 `0.0.0.0:4740`。
+- 仅后端：`./start-backend.command`（macOS）、`start-backend.bat`（Windows），默认监听 `127.0.0.1:4740`。
 
-只跑前端脚本时后端不会自动启动，需另外运行上面两种后端脚本之一；否则页面能打开但所有接口都会失败。
+只跑前端脚本时后端不会自动启动，需另外运行后端脚本；否则页面能打开但所有接口都会失败。
 
 ```bash
-# 手动启动监听全部网卡的后端
+# 手动启动后端
 uv run --directory backend uvicorn app.main:app \
-  --host 0.0.0.0 \
+  --host 127.0.0.1 \
   --port 4740 \
   --reload
 ```
 
-查看本机局域网地址：macOS 用 `ipconfig getifaddr en0`，Windows 用 `ipconfig` 查看 IPv4 地址。页面会按当前访问主机名自动推导后端地址 `http://<局域网 IP>:4740`，无需额外配置；如需指向其他后端，可设置 `VITE_API_BASE_URL`。
+查看本机局域网地址：macOS 用 `ipconfig getifaddr en0`，Windows 用 `ipconfig` 查看 IPv4 地址。在另一台设备浏览器中打开 `http://<局域网 IP>:4739` 即可，接口会随页面同源发出，无需额外配置。
+
+代理规则写在 `frontend/vite.config.js` 的 `server.proxy` 与 `preview.proxy`，两者都只转发 `/api`。若后端部署在其他主机或端口，改这里的 `target` 即可。
 
 注意：
 
 - 首次监听 `0.0.0.0` 时系统可能弹出防火墙授权提示，需允许访问。
-- 后端未做身份认证，同网段设备可以读写收藏、历史、资源站配置和系统日志，仅建议在可信网络中开启。
-- 只在本机使用时，可将后端限制为回环地址（`API_HOST=127.0.0.1`），前端仍可通过 `127.0.0.1:4739` 访问。
+- 后端无认证但只监听回环，局域网设备无法直接访问 `4740`；仍建议只在可信网络开放前端端口。
 - 局域网模式下 Electron 自身仍通过 `127.0.0.1:4740` 连接后端，不受影响。
 - 播放地址为资源站直链，能否播放取决于第三方站点的跨域策略，部分站点在浏览器中可能无法播放。
 
@@ -171,17 +172,17 @@ uv run --directory backend uvicorn app.main:app \
 
 | 服务 | 默认地址 | 说明 |
 |---|---|---|
-| Vite 开发服务 | `http://0.0.0.0:4739` | 仅开发态使用；监听全部网卡，本机用 `127.0.0.1:4739` 访问 |
-| FastAPI 本地服务 | `http://127.0.0.1:4740` | Electron 启动后端并等待健康检查通过；开发脚本会改为监听 `0.0.0.0` |
+| Vite 开发服务 | `http://0.0.0.0:4739` | 仅开发态使用；监听全部网卡，并把 `/api` 代理到 `127.0.0.1:4740` |
+| FastAPI 本地服务 | `http://127.0.0.1:4740` | Electron 启动后端并等待健康检查通过；浏览器通过 Vite 代理访问 |
 
 后端支持通过环境变量或 `backend/.env` 覆盖配置；Electron 桌面模式会明确传入固定主机、端口和应用数据目录。
 
 | 配置项 | 默认值 | 适用范围 |
 |---|---|---|
-| `API_HOST` | `127.0.0.1` | 后端监听地址；开发启动脚本会设为 `0.0.0.0`，打包桌面版未设置时保持回环 |
+| `API_HOST` | `127.0.0.1` | 后端监听地址；浏览器访问时无需对外开放，接口由 Vite 代理转发 |
 | `API_PORT` | `4740` | 后端端口；桌面模式固定使用该端口 |
 | `APP_DATA_DIR` | 按平台推导 | 配置、数据库和日志的可写目录 |
-| `VITE_API_BASE_URL` | 按页面主机推导 | 不通过 Electron 运行前端时的后端地址；未设置时按当前页面主机名拼接 `4740` 端口 |
+| `VITE_API_BASE_URL` | 浏览器同源 | 覆盖前端请求的后端地址；未设置时浏览器走同源代理，`file://` 桌面环境直连 `127.0.0.1:4740` |
 
 普通接口使用统一响应结构：
 
@@ -237,18 +238,18 @@ VideoSearch/
 
 | 脚本 | 作用 |
 |---|---|
-| `start-dev.command`（macOS） | 启动 Vite 与 Electron，Electron 自动拉起后端；前后端均监听全部网卡 |
+| `start-dev.command`（macOS） | 启动 Vite 与 Electron，Electron 自动拉起后端；前端监听全部网卡 |
 | `start-dev.bat`（Windows） | 同上 |
 | `start-frontend.command`（macOS） | 仅启动 Vite 开发服务，监听全部网卡 |
 | `start-frontend.bat`（Windows） | 同上 |
-| `start-backend.command`（macOS） | 仅启动后端，供单独调试，默认监听 `0.0.0.0` |
+| `start-backend.command`（macOS） | 仅启动后端，供单独调试，默认监听 `127.0.0.1` |
 | `start-backend.bat`（Windows） | 同上 |
 
 ### 前端
 
 | 命令 | 作用 |
 |---|---|
-| `npm --prefix frontend run dev` | 启动 Vite 开发服务，监听全部网卡 |
+| `npm --prefix frontend run dev` | 启动 Vite 开发服务（监听全部网卡并代理 `/api`） |
 | `npm --prefix frontend run build` | 构建前端生产文件 |
 | `npm --prefix frontend run preview` | 预览前端构建结果 |
 | `npm --prefix frontend run lint` | 检查前端 JavaScript 与 Vue 文件 |

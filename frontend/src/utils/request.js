@@ -4,14 +4,14 @@ const BACKEND_PORT = 4740
 
 /**
  * 推导非 Electron 环境的后端基址
- * 浏览器访问（含局域网）时后端与页面同主机，需按当前页面主机名拼接，否则会指向访问设备自身
+ * 浏览器环境使用同源相对路径，由 Vite 代理转发到本机后端；file:// 等桌面环境直接访问本机后端
  */
 function resolveFallbackBaseUrl() {
   if (import.meta.env.VITE_API_BASE_URL) {
     return import.meta.env.VITE_API_BASE_URL
   }
   if (typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol)) {
-    return `${window.location.protocol}//${window.location.hostname}:${BACKEND_PORT}`
+    return ''
   }
   return `http://127.0.0.1:${BACKEND_PORT}`
 }

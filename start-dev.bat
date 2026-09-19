@@ -7,10 +7,8 @@ echo   VideoSearch Electron Dev Launcher
 echo ========================================
 echo.
 
-rem Vite 与后端均监听全部网卡，本机与局域网均可访问
-set API_HOST=0.0.0.0
-
-echo [地址] 本机：http://127.0.0.1:4739（后端 127.0.0.1:4740）
+rem Vite 监听全部网卡供局域网访问；后端仍只监听本机回环，接口由 Vite 代理转发
+echo [地址] 本机：http://127.0.0.1:4739
 echo [地址] 局域网：http://本机局域网IP:4739（用 ipconfig 查看 IPv4 地址）
 echo.
 
