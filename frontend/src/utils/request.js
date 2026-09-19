@@ -1,6 +1,20 @@
 import axios from 'axios'
 
-const DEFAULT_BASE_URL = 'http://127.0.0.1:4740'
+const BACKEND_PORT = 4740
+
+/**
+ * 推导非 Electron 环境的后端基址
+ * 浏览器访问（含局域网）时后端与页面同主机，需按当前页面主机名拼接，否则会指向访问设备自身
+ */
+function resolveFallbackBaseUrl() {
+  if (import.meta.env.VITE_API_BASE_URL) {
+    return import.meta.env.VITE_API_BASE_URL
+  }
+  if (typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol)) {
+    return `${window.location.protocol}//${window.location.hostname}:${BACKEND_PORT}`
+  }
+  return `http://127.0.0.1:${BACKEND_PORT}`
+}
 
 /**
  * 统一 API 错误对象
@@ -18,7 +32,7 @@ export class ApiError extends Error {
 }
 
 const request = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || DEFAULT_BASE_URL,
+  baseURL: resolveFallbackBaseUrl(),
   timeout: 30000,
   headers: {
     'Content-Type': 'application/json'
@@ -29,7 +43,7 @@ async function resolveBaseUrl() {
   if (typeof window !== 'undefined' && window.desktopApi?.getBackendBaseUrl) {
     return window.desktopApi.getBackendBaseUrl()
   }
-  return import.meta.env.VITE_API_BASE_URL || DEFAULT_BASE_URL
+  return resolveFallbackBaseUrl()
 }
 
 request.interceptors.request.use(

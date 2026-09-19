@@ -10,7 +10,8 @@ let mainWindow = null
 const APP_ID = 'com.videosearch.desktop'
 const APP_NAME = 'VideoSearch'
 const LEGACY_USER_DATA_NAME = 'videosearch-desktop'
-const BACKEND_HOST = '127.0.0.1'
+const BACKEND_BIND_HOST = process.env.API_HOST || '127.0.0.1'
+const BACKEND_CONNECT_HOST = '127.0.0.1'
 const BACKEND_PORT = 4740
 const PROJECT_ROOT = path.resolve(__dirname, '../..')
 const APP_DATA_ROOT = path.join(app.getPath('appData'), APP_NAME)
@@ -26,7 +27,7 @@ let backendState = {
   running: false,
   status: 'stopped',
   baseUrl: '',
-  host: BACKEND_HOST,
+  host: BACKEND_BIND_HOST,
   port: null,
   pid: null,
   appDataDir: '',
@@ -377,14 +378,14 @@ async function startBackend() {
   const appDataDir = app.getPath('userData')
   const logsDir = path.join(appDataDir, 'logs')
   const port = BACKEND_PORT
-  const baseUrl = `http://${BACKEND_HOST}:${port}`
+  const baseUrl = `http://${BACKEND_CONNECT_HOST}:${port}`
 
   if (!fs.existsSync(backendExePath)) {
     backendState = {
       running: false,
       status: 'error',
       baseUrl,
-      host: BACKEND_HOST,
+      host: BACKEND_BIND_HOST,
       port,
       pid: null,
       appDataDir,
@@ -399,7 +400,7 @@ async function startBackend() {
     running: false,
     status: 'starting',
     baseUrl,
-    host: BACKEND_HOST,
+    host: BACKEND_BIND_HOST,
     port,
     pid: null,
     appDataDir,
@@ -408,7 +409,7 @@ async function startBackend() {
 
   const spawnArgs = app.isPackaged
     ? []
-    : ['-m', 'uvicorn', 'app.main:app', '--host', BACKEND_HOST, '--port', String(port)]
+    : ['-m', 'uvicorn', 'app.main:app', '--host', BACKEND_BIND_HOST, '--port', String(port)]
 
   backendProcess = spawn(
     backendExePath,
@@ -417,7 +418,7 @@ async function startBackend() {
       cwd: app.isPackaged ? undefined : backendRoot,
       env: {
         ...process.env,
-        API_HOST: BACKEND_HOST,
+        API_HOST: BACKEND_BIND_HOST,
         API_PORT: String(port),
         APP_DATA_DIR: appDataDir,
         PYTHONUNBUFFERED: '1'
