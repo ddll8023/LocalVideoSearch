@@ -120,18 +120,33 @@
             />
           </div>
           <div class="grid w-full grid-cols-2 gap-2 sm:w-auto">
-            <AppSelect
-              :model-value="statusFilter"
-              :options="statusOptions"
+            <select
+              v-model="statusFilter"
+              class="field-input h-9 w-full"
               aria-label="筛选站点状态"
-              @change="handleStatusChange"
-            />
-            <AppSelect
-              :model-value="resourceStore.sortMode"
-              :options="sortOptions"
+            >
+              <option
+                v-for="option in statusOptions"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label }}
+              </option>
+            </select>
+            <select
+              :value="resourceStore.sortMode"
+              class="field-input h-9 w-full"
               aria-label="选择站点排序方式"
-              @change="safeChangeSortMode"
-            />
+              @change="safeChangeSortMode($event.target.value)"
+            >
+              <option
+                v-for="option in sortOptions"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label }}
+              </option>
+            </select>
           </div>
         </div>
       </div>
@@ -346,7 +361,7 @@
 /**
  * 资源站设置页
  * 功能描述：展示资源站列表、统计、启停切换、连接测试、状态筛选、全局排序、站点顺序调整、增删改和配置导入导出
- * 依赖组件：AppAlert、AppConfirm、AppEmptyState、AppLoadingState、AppModal、AppSelect
+ * 依赖组件：AppAlert、AppConfirm、AppEmptyState、AppLoadingState、AppModal
  */
 // 1. Vue 官方 API
 import { computed, onMounted, ref } from 'vue'
@@ -368,7 +383,6 @@ import AppConfirm from '@/components/base/AppConfirm.vue'
 import AppEmptyState from '@/components/base/AppEmptyState.vue'
 import AppLoadingState from '@/components/base/AppLoadingState.vue'
 import AppModal from '@/components/base/AppModal.vue'
-import AppSelect from '@/components/base/AppSelect.vue'
 
 const resourceStore = useResourceStore()
 const toastStore = useToastStore()
@@ -464,10 +478,6 @@ const safeFetchSites = async () => {
   } catch {
     // 错误状态由 Store 统一维护。
   }
-}
-
-const handleStatusChange = (value) => {
-  statusFilter.value = value
 }
 
 const formatSuccessRate = (site) => {
