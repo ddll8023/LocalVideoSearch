@@ -45,11 +45,16 @@ async def request_with_logging(
     headers: dict[str, str],
     timeout: int = 15,
     data_counter: Callable[[Any], int] | None = None,
+    log_request: bool = True,
 ):
-    """发送 HTTP 请求并记录日志"""
-    request_logger = RequestLogger(site_name=site_name)
+    """发送 HTTP 请求并记录日志；目录同步探测可关闭日志避免污染搜索统计"""
+    request_logger = RequestLogger(site_name=site_name) if log_request else None
     start_time = time.perf_counter()
-    request_id = request_logger.log_request_start(url=url, params=params)
+    request_id = (
+        request_logger.log_request_start(url=url, params=params)
+        if request_logger
+        else ""
+    )
 
     try:
         response = await client.get(url, params=params, headers=headers, timeout=timeout)
@@ -58,12 +63,13 @@ async def request_with_logging(
         response_size = len(response_text.encode("utf-8"))
 
         if response.status_code >= 400:
-            request_logger.log_request_error(
-                request_id=request_id,
-                error_message="响应状态异常",
-                elapsed_ms=elapsed_ms,
-                status_code=response.status_code,
-            )
+            if request_logger:
+                request_logger.log_request_error(
+                    request_id=request_id,
+                    error_message="响应状态异常",
+                    elapsed_ms=elapsed_ms,
+                    status_code=response.status_code,
+                )
             return {
                 "success": False,
                 "error": "响应状态异常",
@@ -76,12 +82,13 @@ async def request_with_logging(
         try:
             data = json.loads(response_text)
         except json.JSONDecodeError:
-            request_logger.log_request_error(
-                request_id=request_id,
-                error_message="服务响应解析失败",
-                elapsed_ms=elapsed_ms,
-                status_code=response.status_code,
-            )
+            if request_logger:
+                request_logger.log_request_error(
+                    request_id=request_id,
+                    error_message="服务响应解析失败",
+                    elapsed_ms=elapsed_ms,
+                    status_code=response.status_code,
+                )
             return {
                 "success": False,
                 "error": "服务响应解析失败",
@@ -92,12 +99,13 @@ async def request_with_logging(
             }
 
         data_count = data_counter(data) if data_counter else 0
-        request_logger.log_request_success(
-            request_id=request_id,
-            status_code=response.status_code,
-            elapsed_ms=elapsed_ms,
-            data_count=data_count,
-        )
+        if request_logger:
+            request_logger.log_request_success(
+                request_id=request_id,
+                status_code=response.status_code,
+                elapsed_ms=elapsed_ms,
+                data_count=data_count,
+            )
         return {
             "success": True,
             "data": data,
@@ -109,11 +117,12 @@ async def request_with_logging(
 
     except httpx.TimeoutException:
         elapsed_ms = _calculate_elapsed_ms(start_time)
-        request_logger.log_request_timeout(
-            request_id=request_id,
-            timeout=timeout,
-            elapsed_ms=elapsed_ms,
-        )
+        if request_logger:
+            request_logger.log_request_timeout(
+                request_id=request_id,
+                timeout=timeout,
+                elapsed_ms=elapsed_ms,
+            )
         return {
             "success": False,
             "error": "请求超时",
@@ -125,11 +134,12 @@ async def request_with_logging(
 
     except httpx.HTTPError:
         elapsed_ms = _calculate_elapsed_ms(start_time)
-        request_logger.log_request_error(
-            request_id=request_id,
-            error_message="网络请求失败",
-            elapsed_ms=elapsed_ms,
-        )
+        if request_logger:
+            request_logger.log_request_error(
+                request_id=request_id,
+                error_message="网络请求失败",
+                elapsed_ms=elapsed_ms,
+            )
         return {
             "success": False,
             "error": "网络请求失败",
@@ -142,11 +152,12 @@ async def request_with_logging(
     except Exception as exc:
         elapsed_ms = _calculate_elapsed_ms(start_time)
         logger.error(f"HTTP请求异常: site_id={site_id} error={exc}", exc_info=True)
-        request_logger.log_request_error(
-            request_id=request_id,
-            error_message="网络请求失败",
-            elapsed_ms=elapsed_ms,
-        )
+        if request_logger:
+            request_logger.log_request_error(
+                request_id=request_id,
+                error_message="网络请求失败",
+                elapsed_ms=elapsed_ms,
+            )
         return {
             "success": False,
             "error": "网络请求失败",

@@ -89,6 +89,18 @@ class ResourceConfigImportRequest(BaseModel):
     sites: list["ResourceSiteResponse"] = Field(..., min_length=1, description="资源站列表")
 
 
+class ResourceCatalogStatusRequest(BaseModel):
+    """资源站目录状态查询请求"""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class ResourceCatalogSyncRequest(BaseModel):
+    """资源站目录同步请求"""
+
+    model_config = ConfigDict(extra="forbid")
+
+
 # ========== 响应类（Response）==========
 
 
@@ -188,6 +200,25 @@ class ResourceConfigImportResponse(BaseModel):
     message: str = ""
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ResourceCatalogStatusResponse(BaseModel):
+    """资源站目录状态响应"""
+
+    synced_at: str | None = None
+    catalog_total: int = 0
+    added: int = 0
+    enabled: int = 0
+    disabled: int = 0
+    url_updated: int = 0
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ResourceCatalogSyncResponse(ResourceCatalogStatusResponse):
+    """资源站目录同步响应"""
+
+    message: str = ""
 
 
 ResourceConfigImportRequest.model_rebuild()

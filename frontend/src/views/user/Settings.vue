@@ -1,3 +1,4 @@
+<!-- 资源站设置页：站点列表、启停、测试、增删改、导入导出与目录同步 -->
 <template>
   <section class="space-y-6">
     <header class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -18,6 +19,19 @@
             aria-hidden="true"
           />
           <span>刷新</span>
+        </button>
+        <button
+          class="toolbar-button"
+          type="button"
+          :disabled="resourceStore.catalogSyncing"
+          @click="safeSyncCatalog"
+        >
+          <font-awesome-icon
+            :icon="resourceStore.catalogSyncing ? ['fas', 'spinner'] : ['fas', 'cloud-arrow-down']"
+            :class="resourceStore.catalogSyncing ? 'fa-spin' : ''"
+            aria-hidden="true"
+          />
+          <span>同步目录</span>
         </button>
         <button class="toolbar-button" type="button" :disabled="exporting" @click="handleExportConfig">
           <font-awesome-icon
@@ -57,6 +71,23 @@
         </button>
       </div>
     </header>
+
+    <p class="text-sm text-zinc-500">
+      目录 {{ resourceStore.catalogStatus?.catalog_total ?? 0 }} 个
+      <span v-if="resourceStore.catalogStatus?.synced_at">
+        · 上次同步 {{ resourceStore.catalogStatus.synced_at }}
+      </span>
+      <span v-else>· 尚未同步</span>
+      <span v-if="resourceStore.catalogStatus?.added">
+        · 新增 {{ resourceStore.catalogStatus.added }}
+      </span>
+      <span
+        v-if="resourceStore.catalogStatus?.enabled || resourceStore.catalogStatus?.disabled"
+      >
+        · 站点启用 {{ resourceStore.catalogStatus.enabled }} / 禁用
+        {{ resourceStore.catalogStatus.disabled }}
+      </span>
+    </p>
 
     <section class="stagger-grid grid gap-3 sm:grid-cols-3">
       <div v-for="item in statItems" :key="item.label" class="surface rounded-lg p-4">
@@ -334,6 +365,7 @@ const exporting = ref(false)
 
 onMounted(() => {
   safeFetchSites()
+  safeFetchCatalogStatus()
 })
 
 function createEmptyForm() {
@@ -371,6 +403,32 @@ const safeTestSite = async (siteId) => {
     await resourceStore.testSite(siteId)
   } catch {
     // 失败结果已写入测试结果列展示。
+  }
+}
+
+const safeFetchCatalogStatus = async () => {
+  try {
+    await resourceStore.fetchCatalogStatus()
+  } catch {
+    // 目录状态不可用时不影响站点列表。
+  }
+}
+
+const safeSyncCatalog = async () => {
+  try {
+    const summary = await resourceStore.syncCatalog()
+    const parts = [
+      `新增 ${summary?.added ?? 0}`,
+      `启用 ${summary?.enabled ?? 0}`,
+      `禁用 ${summary?.disabled ?? 0}`
+    ]
+    if (summary?.url_updated) {
+      parts.push(`修正地址 ${summary.url_updated}`)
+    }
+    toastStore.success(`目录同步完成：${parts.join('，')}`)
+    await safeFetchCatalogStatus()
+  } catch (syncError) {
+    toastStore.error(syncError.message)
   }
 }
 

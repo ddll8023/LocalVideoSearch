@@ -143,3 +143,29 @@ def import_resource_config(data: schemas_resources.ResourceConfigImportRequest):
         return success(data=result)
     except ServiceException as exc:
         return error(code=exc.code, message=exc.message)
+
+
+@router.post(
+    "/catalog/status",
+    response_model=ApiResponse[schemas_resources.ResourceCatalogStatusResponse],
+)
+def query_catalog_status(_request: schemas_resources.ResourceCatalogStatusRequest):
+    """查询资源站目录同步状态"""
+    try:
+        result = services_resources.get_catalog_status()
+        return success(data=result)
+    except ServiceException as exc:
+        return error(code=exc.code, message=exc.message)
+
+
+@router.post(
+    "/catalog/sync",
+    response_model=ApiResponse[schemas_resources.ResourceCatalogSyncResponse],
+)
+async def sync_resource_catalog(_request: schemas_resources.ResourceCatalogSyncRequest):
+    """立即同步资源站目录并自动启停"""
+    try:
+        result = await services_resources.sync_catalog()
+        return success(data=result)
+    except ServiceException as exc:
+        return error(code=exc.code, message=exc.message)

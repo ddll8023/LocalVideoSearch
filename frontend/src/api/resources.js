@@ -1,3 +1,4 @@
+/** 资源站 API 请求封装：站点增删改、启停、连接测试及目录同步 */
 import request from '@/utils/request'
 
 export function getResourceSites() {
@@ -70,4 +71,21 @@ export function exportResourceConfig() {
  */
 export function importResourceConfig(sites) {
   return request.post('/api/v1/resources/config/import', { sites })
+}
+
+/**
+ * 查询资源站目录同步状态
+ * @returns {Promise} 最近同步时间与新增/启用/禁用数量
+ */
+export function getResourceCatalogStatus() {
+  return request.post('/api/v1/resources/catalog/status', {})
+}
+
+/**
+ * 立即同步资源站目录
+ * @returns {Promise} 同步结果（synced_at/catalog_total/added/enabled/disabled/url_updated）
+ */
+export function syncResourceCatalog() {
+  // 同步需要逐站探测，耗时可能超过默认 30 秒
+  return request.post('/api/v1/resources/catalog/sync', {}, { timeout: 300000 })
 }

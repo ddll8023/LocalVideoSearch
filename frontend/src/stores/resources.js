@@ -1,10 +1,13 @@
+/** 资源站 Store：维护站点列表、统计、测试结果及目录同步状态 */
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import {
   createResourceSite,
   deleteResourceSite,
+  getResourceCatalogStatus,
   getResourceSites,
+  syncResourceCatalog,
   testAllResourceSites,
   testResourceSite,
   toggleResourceSite,
@@ -19,6 +22,8 @@ export const useResourceStore = defineStore('resources', () => {
   const testingMap = ref({})
   const togglingMap = ref({})
   const testResultMap = ref({})
+  const catalogStatus = ref(null)
+  const catalogSyncing = ref(false)
 
   const enabledSites = computed(() => sites.value.filter((site) => site.enabled))
   const stats = computed(() => ({
@@ -108,6 +113,29 @@ export const useResourceStore = defineStore('resources', () => {
     }
   }
 
+  const fetchCatalogStatus = async () => {
+    const response = await getResourceCatalogStatus()
+    catalogStatus.value = response.data || null
+    return catalogStatus.value
+  }
+
+  const syncCatalog = async () => {
+    if (catalogSyncing.value) return null
+    catalogSyncing.value = true
+    error.value = ''
+    try {
+      const response = await syncResourceCatalog()
+      catalogStatus.value = response.data || null
+      await fetchSites()
+      return response.data
+    } catch (syncError) {
+      error.value = syncError.message
+      throw syncError
+    } finally {
+      catalogSyncing.value = false
+    }
+  }
+
   const createSite = async (siteData) => {
     error.value = ''
     try {
@@ -155,9 +183,13 @@ export const useResourceStore = defineStore('resources', () => {
     testingMap,
     togglingMap,
     testResultMap,
+    catalogStatus,
+    catalogSyncing,
     enabledSites,
     stats,
     fetchSites,
+    fetchCatalogStatus,
+    syncCatalog,
     toggleSite,
     testSite,
     testEnabledSites,

@@ -1,3 +1,4 @@
+/** 前端入口：注册图标、Pinia 与路由并挂载应用 */
 import { library } from '@fortawesome/fontawesome-svg-core'
 import { faHeart as farHeart } from '@fortawesome/free-regular-svg-icons'
 import {
@@ -10,6 +11,7 @@ import {
   faCircleInfo,
   faClapperboard,
   faClockRotateLeft,
+  faCloudArrowDown,
   faCopy,
   faDownload,
   faFileExport,
@@ -58,6 +60,7 @@ library.add(
   faCircleInfo,
   faClapperboard,
   faClockRotateLeft,
+  faCloudArrowDown,
   faCopy,
   faDownload,
   faFileExport,

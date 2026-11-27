@@ -1,5 +1,6 @@
 """FastAPI 应用入口"""
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 import logging
 
 from fastapi import FastAPI, Request
@@ -12,6 +13,7 @@ from app.core.config import settings
 from app.core.logging import setup_logging
 from app.db.database import init_db
 from app.schemas.response import ErrorCode, error
+from app.services import resources as services_resources
 from app.utils import http_client
 
 
@@ -26,8 +28,14 @@ async def lifespan(app: FastAPI):
     setup_logging()
     init_db()
     http_client.get_shared_client()
+    catalog_sync_task = asyncio.create_task(
+        services_resources.run_catalog_sync_loop()
+    )
     logger.info(f"{settings.APP_NAME} 后端启动: env={settings.APP_ENV}")
     yield
+    catalog_sync_task.cancel()
+    with suppress(asyncio.CancelledError):
+        await catalog_sync_task
     await http_client.close_shared_client()
     logger.info(f"{settings.APP_NAME} 后端关闭")
 

@@ -34,7 +34,6 @@ class Settings(BaseSettings):
     SEARCH_CACHE_MAX_ENTRIES: int = 128
     CONNECTION_TEST_KEYWORD: str = "喜羊羊"
     CONNECTION_TEST_CONCURRENCY: int = 5
-    CONNECTION_MIN_RESPONSE_SIZE: int = 100
     CONNECTION_INVALID_INDICATORS: list[str] = [
         "verify",
         "captcha",
@@ -46,6 +45,9 @@ class Settings(BaseSettings):
     CONNECTION_TIMEOUT: int = 15
     LOG_MAX_BYTES: int = 10 * 1024 * 1024
     LOG_BACKUP_COUNT: int = 5
+    SITE_SYNC_INTERVAL_HOURS: int = 6
+    SITE_SYNC_MIN_RATING: float = 4.4
+    SITE_SYNC_KEYWORD: str = "庆余年"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -58,6 +60,11 @@ class Settings(BaseSettings):
     def RESOURCE_CONFIG_PATH(self) -> Path:
         """资源站配置文件路径"""
         return self.APP_DATA_DIR / "resource_sites.json"
+
+    @property
+    def SITE_CATALOG_PATH(self) -> Path:
+        """资源站目录快照路径"""
+        return self.APP_DATA_DIR / "site_catalog.json"
 
     @property
     def LOG_FILE_PATH(self) -> Path:
