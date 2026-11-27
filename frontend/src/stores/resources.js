@@ -7,6 +7,8 @@ import {
   deleteResourceSite,
   getResourceCatalogStatus,
   getResourceSites,
+  reorderResourceSites,
+  setResourceSortMode,
   syncResourceCatalog,
   testAllResourceSites,
   testResourceSite,
@@ -24,6 +26,7 @@ export const useResourceStore = defineStore('resources', () => {
   const testResultMap = ref({})
   const catalogStatus = ref(null)
   const catalogSyncing = ref(false)
+  const sortMode = ref('manual')
 
   const enabledSites = computed(() => sites.value.filter((site) => site.enabled))
   const stats = computed(() => ({
@@ -40,6 +43,7 @@ export const useResourceStore = defineStore('resources', () => {
       const response = await getResourceSites()
       sites.value = response.data?.lists || []
       remoteStats.value = response.data?.stats || null
+      sortMode.value = response.data?.sort_mode || 'manual'
       return response.data
     } catch (fetchError) {
       error.value = fetchError.message
@@ -136,6 +140,31 @@ export const useResourceStore = defineStore('resources', () => {
     }
   }
 
+  const reorderSites = async (siteIds) => {
+    error.value = ''
+    try {
+      const response = await reorderResourceSites(siteIds)
+      await fetchSites()
+      return response.data
+    } catch (reorderError) {
+      error.value = reorderError.message
+      throw reorderError
+    }
+  }
+
+  const changeSortMode = async (mode) => {
+    error.value = ''
+    try {
+      const response = await setResourceSortMode(mode)
+      sortMode.value = response.data?.mode || mode
+      await fetchSites()
+      return response.data
+    } catch (sortError) {
+      error.value = sortError.message
+      throw sortError
+    }
+  }
+
   const createSite = async (siteData) => {
     error.value = ''
     try {
@@ -185,11 +214,14 @@ export const useResourceStore = defineStore('resources', () => {
     testResultMap,
     catalogStatus,
     catalogSyncing,
+    sortMode,
     enabledSites,
     stats,
     fetchSites,
     fetchCatalogStatus,
     syncCatalog,
+    reorderSites,
+    changeSortMode,
     toggleSite,
     testSite,
     testEnabledSites,

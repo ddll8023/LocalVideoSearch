@@ -135,8 +135,35 @@ class ResourceSiteListResponse(BaseModel):
     lists: list[ResourceSiteResponse] = Field(default_factory=list)
     pagination: PaginationInfo = Field(default_factory=PaginationInfo)
     stats: ResourceStatsResponse = Field(default_factory=ResourceStatsResponse)
+    sort_mode: str = "manual"
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ResourceSiteReorderRequest(BaseModel):
+    """站点顺序调整请求"""
+
+    site_ids: list[str] = Field(..., min_length=1, description="按目标顺序排列的站点 ID")
+
+
+class ResourceSiteReorderResponse(BaseModel):
+    """站点顺序调整响应"""
+
+    site_ids: list[str] = Field(default_factory=list)
+    message: str = ""
+
+
+class ResourceSiteSortModeRequest(BaseModel):
+    """站点排序模式请求"""
+
+    mode: str = Field(..., pattern="^(manual|auto)$", description="manual 或 auto")
+
+
+class ResourceSiteSortModeResponse(BaseModel):
+    """站点排序模式响应"""
+
+    mode: str
+    message: str = ""
 
 
 class ResourceSiteToggleResponse(BaseModel):

@@ -169,3 +169,29 @@ async def sync_resource_catalog(_request: schemas_resources.ResourceCatalogSyncR
         return success(data=result)
     except ServiceException as exc:
         return error(code=exc.code, message=exc.message)
+
+
+@router.post(
+    "/sites/reorder",
+    response_model=ApiResponse[schemas_resources.ResourceSiteReorderResponse],
+)
+def reorder_resource_sites(data: schemas_resources.ResourceSiteReorderRequest):
+    """调整站点顺序"""
+    try:
+        result = services_resources.reorder_sites(data.site_ids)
+        return success(data=result)
+    except ServiceException as exc:
+        return error(code=exc.code, message=exc.message)
+
+
+@router.post(
+    "/sites/sort-mode",
+    response_model=ApiResponse[schemas_resources.ResourceSiteSortModeResponse],
+)
+def set_resource_sort_mode(data: schemas_resources.ResourceSiteSortModeRequest):
+    """切换全局站点排序模式"""
+    try:
+        result = services_resources.set_sort_mode(data.mode)
+        return success(data=result)
+    except ServiceException as exc:
+        return error(code=exc.code, message=exc.message)

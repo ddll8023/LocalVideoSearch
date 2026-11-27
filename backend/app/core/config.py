@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     LOG_BACKUP_COUNT: int = 5
     SITE_SYNC_INTERVAL_HOURS: int = 6
     SITE_SYNC_MIN_RATING: float = 4.4
-    SITE_SYNC_KEYWORD: str = "庆余年"
+    SITE_SYNC_KEYWORDS: list[str] = ["庆余年", "流浪地球"]
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

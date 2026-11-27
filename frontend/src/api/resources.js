@@ -89,3 +89,21 @@ export function syncResourceCatalog() {
   // 同步需要逐站探测，耗时可能超过默认 30 秒
   return request.post('/api/v1/resources/catalog/sync', {}, { timeout: 300000 })
 }
+
+/**
+ * 调整站点顺序
+ * @param {Array<string>} siteIds - 目标顺序的站点 ID
+ * @returns {Promise} 保存后的站点顺序
+ */
+export function reorderResourceSites(siteIds) {
+  return request.post('/api/v1/resources/sites/reorder', { site_ids: siteIds })
+}
+
+/**
+ * 切换全局站点排序模式
+ * @param {string} mode - manual 或 auto
+ * @returns {Promise} 当前排序模式
+ */
+export function setResourceSortMode(mode) {
+  return request.post('/api/v1/resources/sites/sort-mode', { mode })
+}

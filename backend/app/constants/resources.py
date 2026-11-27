@@ -1,6 +1,9 @@
 """资源站服务常量定义"""
 
 RESOURCE_CONFIG_ROOT_KEY = "sites"
+RESOURCE_SORT_MODE_KEY = "sort_mode"
+RESOURCE_SORT_MODE_MANUAL = "manual"
+RESOURCE_SORT_MODE_AUTO = "auto"
 
 TEST_HEADERS = {
     "Accept": "application/json",

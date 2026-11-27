@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import threading
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from pydantic import ValidationError
@@ -14,6 +15,7 @@ from app.constants import resources as constants_resources
 from app.core.config import settings
 from app.schemas import resources as schemas_resources
 from app.schemas.response import ErrorCode, PaginationInfo
+from app.services import monitor as services_monitor
 from app.utils import http_client
 from app.utils.exception import ServiceException
 
@@ -26,14 +28,25 @@ _config_lock = threading.Lock()
 _sync_lock = asyncio.Lock()
 
 
+@dataclass
+class _ProbeContent:
+    """探测结果中的可用条目摘要"""
+
+    usable: bool = False
+    titles: list[str] = field(default_factory=list)
+    ids: list[str] = field(default_factory=list)
+
+
 def get_site_list():
-    """查询资源站列表"""
+    """查询资源站列表，按全局排序模式返回"""
     sites = load_resource_config()
-    total = len(sites)
-    enabled_total = len([site for site in sites if site.enabled])
+    sort_mode = get_sort_mode()
+    ordered_sites = _sort_sites(sites, sort_mode)
+    total = len(ordered_sites)
+    enabled_total = len([site for site in ordered_sites if site.enabled])
 
     return schemas_resources.ResourceSiteListResponse(
-        lists=sites,
+        lists=ordered_sites,
         pagination=PaginationInfo(
             page=1,
             page_size=total,
@@ -45,6 +58,7 @@ def get_site_list():
             enabled_sites=enabled_total,
             disabled_sites=total - enabled_total,
         ),
+        sort_mode=sort_mode,
     )
 
 
@@ -90,7 +104,7 @@ def toggle_site_enabled(site_id: str):
 
 async def test_site_connection(site_id: str):
     """测试资源站连接"""
-    response, _ = await _probe_site(get_site_detail(site_id))
+    response, _, _ = await _probe_site(get_site_detail(site_id))
     return response
 
 
@@ -99,7 +113,7 @@ async def _probe_site(
     keyword: str | None = None,
     log_request: bool = True,
 ):
-    """对指定站点发起真实搜索探测，返回连接结果与是否命中成人内容"""
+    """对指定站点发起真实搜索探测，返回连接结果、成人内容标记与条目摘要"""
     test_keyword = keyword or settings.CONNECTION_TEST_KEYWORD
     params = http_client.build_params(
         {
@@ -145,6 +159,7 @@ async def _probe_site(
                 test_keyword=test_keyword,
             ),
             False,
+            _ProbeContent(),
         )
 
     validation_result = _validate_response_content(result)
@@ -162,9 +177,11 @@ async def _probe_site(
                 test_keyword=test_keyword,
             ),
             False,
+            _ProbeContent(),
         )
 
-    blocked = _contains_blocked_content(result.get("data"))
+    content = _build_probe_content(result.get("data"))
+    blocked = _contains_blocked_titles(content.titles)
     return (
         schemas_resources.ResourceSiteTestResponse(
             site_id=site.site_id,
@@ -177,6 +194,7 @@ async def _probe_site(
             test_keyword=test_keyword,
         ),
         blocked,
+        content,
     )
 
 
@@ -376,20 +394,7 @@ async def sync_catalog():
 
         async def _evaluate(site, item):
             async with semaphore:
-                success = False
-                blocked = False
-                try:
-                    result, blocked = await _probe_site(
-                        site,
-                        keyword=settings.SITE_SYNC_KEYWORD,
-                        log_request=False,
-                    )
-                    success = result.success and not blocked
-                except Exception as exc:
-                    logger.warning(
-                        f"目录站点探测失败: site_id={site.site_id} error={exc}"
-                    )
-
+                blocked, probe_results = await _run_keyword_probes(site)
                 if blocked:
                     logger.info(
                         f"目录站点命中成人内容已禁用: site_id={site.site_id}"
@@ -397,39 +402,36 @@ async def sync_catalog():
                     site.enabled = False
                     return
 
-                if not success:
-                    upstream_url = str((item or {}).get("api") or "").strip()
-                    if (
-                        upstream_url
-                        and _normalize_site_url(upstream_url)
-                        != _normalize_site_url(site.base_url)
-                    ):
-                        retry_site = site.model_copy(
-                            update={"base_url": upstream_url}
-                        )
-                        retry_result = None
-                        retry_blocked = False
-                        try:
-                            retry_result, retry_blocked = await _probe_site(
-                                retry_site,
-                                keyword=settings.SITE_SYNC_KEYWORD,
-                                log_request=False,
-                            )
-                        except Exception as exc:
-                            logger.warning(
-                                "目录上游地址探测失败: "
-                                f"site_id={site.site_id} error={exc}"
-                            )
-                        if (
-                            retry_result is not None
-                            and retry_result.success
-                            and not retry_blocked
-                        ):
-                            site.base_url = upstream_url
-                            updated_url_ids.add(site.site_id)
-                            success = True
+                if _is_searchable(probe_results):
+                    site.enabled = True
+                    return
 
-                site.enabled = success
+                upstream_url = str((item or {}).get("api") or "").strip()
+                if (
+                    upstream_url
+                    and _normalize_site_url(upstream_url)
+                    != _normalize_site_url(site.base_url)
+                ):
+                    retry_site = site.model_copy(
+                        update={"base_url": upstream_url}
+                    )
+                    retry_blocked, retry_results = await _run_keyword_probes(
+                        retry_site
+                    )
+                    if retry_blocked:
+                        logger.info(
+                            "目录上游地址命中成人内容已禁用: "
+                            f"site_id={site.site_id}"
+                        )
+                        site.enabled = False
+                        return
+                    if _is_searchable(retry_results):
+                        site.base_url = upstream_url
+                        updated_url_ids.add(site.site_id)
+                        site.enabled = True
+                        return
+
+                site.enabled = False
 
         await asyncio.gather(
             *[_evaluate(site, item) for site, item in targets],
@@ -574,13 +576,18 @@ def load_resource_config():
         ) from exc
 
 
-def save_resource_config(sites: list[schemas_resources.ResourceSiteResponse]):
-    """保存资源站配置"""
+def save_resource_config(
+    sites: list[schemas_resources.ResourceSiteResponse],
+    sort_mode: str | None = None,
+):
+    """保存资源站配置，并保留或更新全局排序模式"""
     try:
+        target_mode = sort_mode or get_sort_mode()
         config_data = {
             constants_resources.RESOURCE_CONFIG_ROOT_KEY: [
                 site.model_dump() for site in sites
-            ]
+            ],
+            constants_resources.RESOURCE_SORT_MODE_KEY: target_mode,
         }
         _write_json(settings.RESOURCE_CONFIG_PATH, config_data)
     except OSError as exc:
@@ -591,7 +598,91 @@ def save_resource_config(sites: list[schemas_resources.ResourceSiteResponse]):
         ) from exc
 
 
-"""辅助函数"""
+def get_sort_mode() -> str:
+    """读取全局站点排序模式，缺失或非法时回退手动"""
+    _ensure_resource_config_file()
+    try:
+        config_data = json.loads(
+            settings.RESOURCE_CONFIG_PATH.read_text(encoding="utf-8")
+        )
+        mode = str(config_data.get(constants_resources.RESOURCE_SORT_MODE_KEY) or "")
+        if mode in (
+            constants_resources.RESOURCE_SORT_MODE_MANUAL,
+            constants_resources.RESOURCE_SORT_MODE_AUTO,
+        ):
+            return mode
+    except (OSError, json.JSONDecodeError):
+        logger.warning("资源站排序模式读取失败，回退手动排序")
+    return constants_resources.RESOURCE_SORT_MODE_MANUAL
+
+
+def set_sort_mode(mode: str):
+    """保存全局站点排序模式"""
+    with _config_lock:
+        sites = load_resource_config()
+        save_resource_config(sites, sort_mode=mode)
+    return schemas_resources.ResourceSiteSortModeResponse(
+        mode=mode,
+        message=f"站点排序已切换为{'手动' if mode == constants_resources.RESOURCE_SORT_MODE_MANUAL else '成功率'}",
+    )
+
+
+def reorder_sites(site_ids: list[str]):
+    """按给定顺序重排站点，未列出的站点保持原顺序追加"""
+    with _config_lock:
+        sites = load_resource_config()
+        by_id = {site.site_id: site for site in sites}
+        ordered_sites = []
+        seen_ids = set()
+        for site_id in site_ids:
+            site = by_id.get(site_id)
+            if site is not None and site_id not in seen_ids:
+                ordered_sites.append(site)
+                seen_ids.add(site_id)
+        ordered_sites.extend(
+            site for site in sites if site.site_id not in seen_ids
+        )
+        save_resource_config(ordered_sites)
+
+    return schemas_resources.ResourceSiteReorderResponse(
+        site_ids=[site.site_id for site in ordered_sites],
+        message="站点顺序已保存",
+    )
+
+
+def _sort_sites(
+    sites: list[schemas_resources.ResourceSiteResponse],
+    sort_mode: str,
+):
+    """按全局模式排序站点；成功率模式使用最近 72 小时监控数据"""
+    if sort_mode != constants_resources.RESOURCE_SORT_MODE_AUTO:
+        return sites
+
+    try:
+        performance = {
+            item.site: item
+            for item in services_monitor.get_site_performance(72).lists
+        }
+    except Exception as exc:
+        logger.warning(f"站点成功率读取失败，回退手动排序: error={exc}")
+        return sites
+
+    manual_index = {site.site_id: index for index, site in enumerate(sites)}
+
+    def _key(site: schemas_resources.ResourceSiteResponse):
+        item = performance.get(site.name)
+        has_data = 1 if item and item.request_count > 0 else 0
+        success_rate = item.success_rate if has_data else 0
+        request_count = item.request_count if has_data else 0
+        return (
+            0 if site.enabled else 1,
+            -has_data,
+            -success_rate,
+            -request_count,
+            manual_index[site.site_id],
+        )
+
+    return sorted(sites, key=_key)
 
 
 def _ensure_resource_config_file():
@@ -776,9 +867,74 @@ def _catalog_item_summary(item: dict) -> dict:
     }
 
 
-def _contains_blocked_content(data) -> bool:
-    """检查搜索结果的标题是否命中成人内容关键词"""
-    titles = _extract_content_titles(data)
+async def _run_keyword_probes(site):
+    """用配置的多个关键词探测站点，返回成人内容标记与各关键词结果"""
+    results = []
+    for keyword in settings.SITE_SYNC_KEYWORDS:
+        try:
+            response, blocked, content = await _probe_site(
+                site,
+                keyword=keyword,
+                log_request=False,
+            )
+        except Exception as exc:
+            logger.warning(
+                "目录站点探测失败: "
+                f"site_id={site.site_id} keyword={keyword} error={exc}"
+            )
+            results.append((keyword, None, _ProbeContent()))
+            continue
+        if blocked:
+            return True, results
+        results.append((keyword, response, content))
+    return False, results
+
+
+def _is_searchable(results) -> bool:
+    """判断多关键词探测结果是否证明站点能按关键词搜索"""
+    usable_results = [
+        (keyword, content)
+        for keyword, response, content in results
+        if response is not None and response.success and content.usable
+    ]
+    if not usable_results:
+        return False
+
+    for keyword, content in usable_results:
+        normalized_keyword = keyword.replace(" ", "").lower()
+        if any(
+            normalized_keyword in title.replace(" ", "").lower()
+            for title in content.titles
+        ):
+            return True
+
+    # 标题不含关键词但不同关键词返回不同结果，说明站点确实响应搜索
+    signatures = {
+        tuple(content.ids[:20]) for _, content in usable_results
+    }
+    return len(signatures) >= 2
+
+
+def _build_probe_content(data) -> _ProbeContent:
+    """从搜索结果中提取可用条目、标题与 ID"""
+    items = _extract_content_items(data)
+    titles = []
+    ids = []
+    usable = False
+    for item in items:
+        vod_id = str(item.get("vod_id") or "").strip()
+        title = str(item.get("vod_name") or "").strip()
+        if vod_id:
+            ids.append(vod_id)
+        if title:
+            titles.append(title)
+        if vod_id and title:
+            usable = True
+    return _ProbeContent(usable=usable, titles=titles, ids=ids)
+
+
+def _contains_blocked_titles(titles: list[str]) -> bool:
+    """检查搜索结果标题是否命中成人内容关键词"""
     text = " ".join(titles).lower()
     return any(
         keyword.lower() in text
@@ -786,8 +942,8 @@ def _contains_blocked_content(data) -> bool:
     )
 
 
-def _extract_content_titles(data) -> list[str]:
-    """从搜索结果中提取视频标题"""
+def _extract_content_items(data) -> list[dict]:
+    """从搜索结果中提取条目列表"""
     items = []
     if isinstance(data, dict):
         for key in ("list", "data"):
@@ -800,15 +956,7 @@ def _extract_content_titles(data) -> list[str]:
                 break
     elif isinstance(data, list):
         items = data
-
-    titles = []
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        title = item.get("vod_name") or item.get("name") or item.get("title")
-        if isinstance(title, str) and title.strip():
-            titles.append(title)
-    return titles
+    return [item for item in items if isinstance(item, dict)]
 
 
 def _validate_response_content(result: dict):

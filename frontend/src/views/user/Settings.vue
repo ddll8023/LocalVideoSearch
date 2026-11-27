@@ -105,18 +105,34 @@
 
     <section class="surface overflow-hidden rounded-lg">
       <div class="border-b border-zinc-200 px-4 py-3">
-        <div class="relative max-w-xs">
-          <font-awesome-icon
-            :icon="['fas', 'filter']"
-            class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400"
-            aria-hidden="true"
-          />
-          <input
-            v-model.trim="filterKeyword"
-            type="text"
-            class="h-9 w-full rounded-md border border-zinc-300 bg-zinc-100/75 pl-9 pr-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
-            placeholder="按名称过滤站点"
-          />
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div class="relative w-full max-w-xs">
+            <font-awesome-icon
+              :icon="['fas', 'filter']"
+              class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400"
+              aria-hidden="true"
+            />
+            <input
+              v-model.trim="filterKeyword"
+              type="text"
+              class="h-9 w-full rounded-md border border-zinc-300 bg-zinc-100/75 pl-9 pr-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
+              placeholder="按名称过滤站点"
+            />
+          </div>
+          <div class="grid w-full grid-cols-2 gap-2 sm:w-auto">
+            <AppSelect
+              :model-value="statusFilter"
+              :options="statusOptions"
+              aria-label="筛选站点状态"
+              @change="handleStatusChange"
+            />
+            <AppSelect
+              :model-value="resourceStore.sortMode"
+              :options="sortOptions"
+              aria-label="选择站点排序方式"
+              @change="safeChangeSortMode"
+            />
+          </div>
         </div>
       </div>
 
@@ -146,7 +162,7 @@
         :framed="false"
         :icon="['fas', 'filter']"
         title="无匹配站点"
-        description="没有名称匹配当前过滤条件的站点"
+        description="没有匹配当前筛选条件的站点"
       />
 
       <article
@@ -159,6 +175,9 @@
           <p class="truncate text-xs text-zinc-500">{{ site.base_url }}</p>
           <p class="mt-1 text-xs text-zinc-400">
             超时 {{ site.timeout }}s · 搜索参数 {{ site.search_endpoint }} · 分页参数 {{ site.page_param }}
+          </p>
+          <p class="mt-1 text-xs text-zinc-400">
+            成功率 {{ formatSuccessRate(site) }} · 请求 {{ formatRequestCount(site) }} 次
           </p>
         </div>
 
@@ -194,6 +213,26 @@
         </div>
 
         <div class="col-span-2 flex justify-end gap-2 md:col-span-1">
+          <template v-if="canReorder">
+            <button
+              class="toolbar-button h-9 w-9 px-0"
+              type="button"
+              aria-label="上移站点"
+              :disabled="reordering || !canMoveSite(site, -1)"
+              @click="moveSite(site, -1)"
+            >
+              <font-awesome-icon :icon="['fas', 'chevron-up']" aria-hidden="true" />
+            </button>
+            <button
+              class="toolbar-button h-9 w-9 px-0"
+              type="button"
+              aria-label="下移站点"
+              :disabled="reordering || !canMoveSite(site, 1)"
+              @click="moveSite(site, 1)"
+            >
+              <font-awesome-icon :icon="['fas', 'chevron-down']" aria-hidden="true" />
+            </button>
+          </template>
           <button
             class="toolbar-button h-9"
             type="button"
@@ -306,8 +345,8 @@
 <script setup>
 /**
  * 资源站设置页
- * 功能描述：展示资源站列表、统计、启停切换、连接测试，并支持站点增删改、名称过滤和配置导入导出
- * 依赖组件：AppAlert、AppConfirm、AppEmptyState、AppLoadingState、AppModal
+ * 功能描述：展示资源站列表、统计、启停切换、连接测试、状态筛选、全局排序、站点顺序调整、增删改和配置导入导出
+ * 依赖组件：AppAlert、AppConfirm、AppEmptyState、AppLoadingState、AppModal、AppSelect
  */
 // 1. Vue 官方 API
 import { computed, onMounted, ref } from 'vue'
@@ -321,6 +360,7 @@ import { formatDuration } from '@/utils/format'
 
 // 4. API 接口定义
 import { exportResourceConfig, importResourceConfig } from '@/api/resources'
+import { getSitePerformance } from '@/api/monitor'
 
 // 5. 子组件导入
 import AppAlert from '@/components/base/AppAlert.vue'
@@ -328,6 +368,7 @@ import AppConfirm from '@/components/base/AppConfirm.vue'
 import AppEmptyState from '@/components/base/AppEmptyState.vue'
 import AppLoadingState from '@/components/base/AppLoadingState.vue'
 import AppModal from '@/components/base/AppModal.vue'
+import AppSelect from '@/components/base/AppSelect.vue'
 
 const resourceStore = useResourceStore()
 const toastStore = useToastStore()
@@ -339,13 +380,37 @@ const statItems = computed(() => [
 ])
 const hasTesting = computed(() => Object.values(resourceStore.testingMap).some(Boolean))
 
-// 名称过滤（纯本地过滤，不发请求）
+const statusOptions = [
+  { label: '全部状态', value: 'all' },
+  { label: '已启用', value: 'enabled' },
+  { label: '已禁用', value: 'disabled' }
+]
+const sortOptions = [
+  { label: '手动排序', value: 'manual' },
+  { label: '成功率排序', value: 'auto' }
+]
+
+// 名称与状态过滤（纯本地过滤，不发请求）
 const filterKeyword = ref('')
+const statusFilter = ref('all')
 const filteredSites = computed(() => {
   const keyword = filterKeyword.value.toLowerCase()
-  if (!keyword) return resourceStore.sites
-  return resourceStore.sites.filter((site) => (site.name || '').toLowerCase().includes(keyword))
+  return resourceStore.sites.filter((site) => {
+    if (keyword && !(site.name || '').toLowerCase().includes(keyword)) return false
+    if (statusFilter.value === 'enabled') return Boolean(site.enabled)
+    if (statusFilter.value === 'disabled') return !site.enabled
+    return true
+  })
 })
+
+const performanceMap = ref({})
+const reordering = ref(false)
+const canReorder = computed(
+  () =>
+    resourceStore.sortMode === 'manual' &&
+    statusFilter.value === 'all' &&
+    !filterKeyword.value
+)
 
 // 新增/编辑表单状态
 const formVisible = ref(false)
@@ -381,11 +446,69 @@ function createEmptyForm() {
   }
 }
 
+const fetchPerformance = async () => {
+  try {
+    const response = await getSitePerformance({ hours: 72 })
+    const lists = response.data?.lists || []
+    performanceMap.value = Object.fromEntries(
+      lists.map((item) => [item.site, item])
+    )
+  } catch {
+    performanceMap.value = {}
+  }
+}
+
 const safeFetchSites = async () => {
   try {
-    await resourceStore.fetchSites()
+    await Promise.all([resourceStore.fetchSites(), fetchPerformance()])
   } catch {
     // 错误状态由 Store 统一维护。
+  }
+}
+
+const handleStatusChange = (value) => {
+  statusFilter.value = value
+}
+
+const formatSuccessRate = (site) => {
+  const item = performanceMap.value[site.name]
+  return item && item.request_count > 0 ? `${item.success_rate}%` : '暂无'
+}
+
+const formatRequestCount = (site) => performanceMap.value[site.name]?.request_count ?? 0
+
+const canMoveSite = (site, offset) => {
+  if (!canReorder.value) return false
+  const index = resourceStore.sites.findIndex((item) => item.site_id === site.site_id)
+  const target = index + offset
+  return index >= 0 && target >= 0 && target < resourceStore.sites.length
+}
+
+const moveSite = async (site, offset) => {
+  if (!canReorder.value || reordering.value) return
+  const siteIds = resourceStore.sites.map((item) => item.site_id)
+  const index = siteIds.indexOf(site.site_id)
+  const target = index + offset
+  if (index < 0 || target < 0 || target >= siteIds.length) return
+
+  ;[siteIds[index], siteIds[target]] = [siteIds[target], siteIds[index]]
+  reordering.value = true
+  try {
+    await resourceStore.reorderSites(siteIds)
+    toastStore.success(`已调整「${site.name}」顺序`)
+  } catch (reorderError) {
+    toastStore.error(reorderError.message)
+  } finally {
+    reordering.value = false
+  }
+}
+
+const safeChangeSortMode = async (mode) => {
+  try {
+    await resourceStore.changeSortMode(mode)
+    toastStore.success(mode === 'auto' ? '已切换为成功率排序' : '已切换为手动排序')
+  } catch (sortError) {
+    toastStore.error(sortError.message)
   }
 }
 
