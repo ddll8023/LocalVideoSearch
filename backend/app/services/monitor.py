@@ -184,6 +184,72 @@ def get_hot_keywords(hours: int, limit: int):
     )
 
 
+def get_activity_stats(hours: int):
+    """获取客户端 IP 与操作动作聚合统计（复用时间窗口缓存）"""
+    entries = _get_entries_cached(hours)
+    completed_request_ids = {
+        id(entry) for entry in _get_completed_requests(entries)
+    }
+    client_map: dict[str, dict] = {}
+    operation_counts: dict[str, int] = {}
+
+    for entry in entries:
+        log_type = entry.get("log_type")
+        client_ip = str(entry.get("client_ip") or "").strip()
+        if client_ip and (log_type == "operation" or id(entry) in completed_request_ids):
+            client_data = client_map.setdefault(
+                client_ip,
+                {
+                    "client_ip": client_ip,
+                    "operation_count": 0,
+                    "request_count": 0,
+                    "latest_time": str(entry.get("time") or ""),
+                    "latest_ts": int(entry.get("timestamp") or 0),
+                },
+            )
+            if log_type == "operation":
+                client_data["operation_count"] += 1
+            else:
+                client_data["request_count"] += 1
+            entry_ts = int(entry.get("timestamp") or 0)
+            if entry_ts > client_data["latest_ts"]:
+                client_data["latest_ts"] = entry_ts
+                client_data["latest_time"] = str(entry.get("time") or "")
+
+        if log_type == "operation":
+            op_type = str(entry.get("operation_type") or "").strip()
+            if op_type:
+                operation_counts[op_type] = operation_counts.get(op_type, 0) + 1
+
+    clients = sorted(
+        client_map.values(),
+        key=lambda item: (item["operation_count"] + item["request_count"], item["latest_ts"]),
+        reverse=True,
+    )
+    operations = sorted(
+        operation_counts.items(),
+        key=lambda item: item[1],
+        reverse=True,
+    )
+
+    return schemas_monitor.ActivityStatsResponse(
+        hours=hours,
+        clients=[
+            schemas_monitor.ClientActivityItemResponse(
+                client_ip=item["client_ip"],
+                operation_count=item["operation_count"],
+                request_count=item["request_count"],
+                latest_time=item["latest_time"],
+            )
+            for item in clients
+        ],
+        operations=[
+            schemas_monitor.OperationStatItemResponse(operation_type=op, count=count)
+            for op, count in operations
+        ],
+    )
+
+
 """辅助函数"""
 
 

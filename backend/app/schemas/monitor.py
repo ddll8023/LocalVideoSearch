@@ -38,6 +38,26 @@ class HotKeywordItemResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ClientActivityItemResponse(BaseModel):
+    """客户端访问统计项"""
+
+    client_ip: str = ""
+    operation_count: int = 0
+    request_count: int = 0
+    latest_time: str = ""
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class OperationStatItemResponse(BaseModel):
+    """操作动作统计项"""
+
+    operation_type: str = ""
+    count: int = 0
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 # ========== 请求类（Request）==========
 
 
@@ -142,5 +162,15 @@ class HotKeywordsResponse(BaseModel):
 
     hours: int = 24
     lists: list[HotKeywordItemResponse] = Field(default_factory=list)
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ActivityStatsResponse(BaseModel):
+    """客户端 IP 与动作统计响应"""
+
+    hours: int = 24
+    clients: list[ClientActivityItemResponse] = Field(default_factory=list)
+    operations: list[OperationStatItemResponse] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)

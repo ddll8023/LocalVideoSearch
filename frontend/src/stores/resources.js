@@ -58,7 +58,25 @@ export const useResourceStore = defineStore('resources', () => {
     error.value = ''
     try {
       const response = await toggleResourceSite(siteId)
-      await fetchSites()
+      const nextEnabled = response.data?.enabled
+      if (sortMode.value === 'auto') {
+        await fetchSites()
+      } else {
+        sites.value = sites.value.map((site) =>
+          site.site_id === siteId
+            ? { ...site, enabled: typeof nextEnabled === 'boolean' ? nextEnabled : !site.enabled }
+            : site
+        )
+        if (remoteStats.value) {
+          const enabledCount = sites.value.filter((site) => site.enabled).length
+          remoteStats.value = {
+            ...remoteStats.value,
+            total_sites: sites.value.length,
+            enabled_sites: enabledCount,
+            disabled_sites: sites.value.length - enabledCount
+          }
+        }
+      }
       return response.data
     } catch (toggleError) {
       error.value = toggleError.message
@@ -70,7 +88,6 @@ export const useResourceStore = defineStore('resources', () => {
 
   const testSite = async (siteId) => {
     testingMap.value = { ...testingMap.value, [siteId]: true }
-    error.value = ''
     try {
       const response = await testResourceSite(siteId)
       testResultMap.value = {
@@ -79,13 +96,13 @@ export const useResourceStore = defineStore('resources', () => {
       }
       return response.data
     } catch (testError) {
-      error.value = testError.message
       testResultMap.value = {
         ...testResultMap.value,
         [siteId]: {
           site_id: siteId,
           success: false,
-          message: testError.message,
+          message: '连接失败',
+          error: testError.message,
           elapsed_ms: 0
         }
       }
@@ -99,7 +116,6 @@ export const useResourceStore = defineStore('resources', () => {
     const enabledIds = enabledSites.value.map((site) => site.site_id)
     const testingPatch = Object.fromEntries(enabledIds.map((siteId) => [siteId, true]))
     testingMap.value = { ...testingMap.value, ...testingPatch }
-    error.value = ''
     try {
       const response = await testAllResourceSites()
       const results = response.data?.results || []
@@ -108,9 +124,6 @@ export const useResourceStore = defineStore('resources', () => {
       )
       testResultMap.value = { ...testResultMap.value, ...resultPatch }
       return response.data
-    } catch (testAllError) {
-      error.value = testAllError.message
-      throw testAllError
     } finally {
       const donePatch = Object.fromEntries(enabledIds.map((siteId) => [siteId, false]))
       testingMap.value = { ...testingMap.value, ...donePatch }
@@ -140,11 +153,39 @@ export const useResourceStore = defineStore('resources', () => {
     }
   }
 
-  const reorderSites = async (siteIds) => {
+  /** 仅按给定 siteIds 原地调整前端站点顺序，供防抖或失败回滚使用 */
+  const applyLocalOrder = (siteIds) => {
+    const byId = new Map(sites.value.map((site) => [site.site_id, site]))
+    const ordered = []
+    const seen = new Set()
+    for (const id of siteIds) {
+      const site = byId.get(id)
+      if (site && !seen.has(id)) {
+        ordered.push(site)
+        seen.add(id)
+      }
+    }
+    for (const site of sites.value) {
+      if (!seen.has(site.site_id)) {
+        ordered.push(site)
+      }
+    }
+    sites.value = ordered
+  }
+
+  /** 清空各站点的连接测试结果缓存 */
+  const clearTestResults = () => {
+    testResultMap.value = {}
+  }
+
+  /** 保存站点顺序；refresh=false 时保持当前本地列表顺序，避免防抖提交触发整表重刷 */
+  const reorderSites = async (siteIds, { refresh = true } = {}) => {
     error.value = ''
     try {
       const response = await reorderResourceSites(siteIds)
-      await fetchSites()
+      if (refresh) {
+        await fetchSites()
+      }
       return response.data
     } catch (reorderError) {
       error.value = reorderError.message
@@ -220,6 +261,8 @@ export const useResourceStore = defineStore('resources', () => {
     fetchSites,
     fetchCatalogStatus,
     syncCatalog,
+    applyLocalOrder,
+    clearTestResults,
     reorderSites,
     changeSortMode,
     toggleSite,

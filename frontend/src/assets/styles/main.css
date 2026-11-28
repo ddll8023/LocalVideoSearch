@@ -91,6 +91,10 @@
     opacity: 1;
   }
 
+  .surface-static:hover::after {
+    opacity: 0;
+  }
+
   .surface-reveal {
     animation: surface-reveal 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
@@ -157,6 +161,19 @@
   .toolbar-button:active,
   .primary-button:active {
     transform: translateY(0) scale(0.98);
+  }
+
+  .row-action-button {
+    @apply inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-zinc-200 bg-zinc-100/70 px-3 text-xs font-medium text-zinc-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-45;
+    transition-duration: var(--motion-fast);
+  }
+
+  .row-action-button:hover:not(:disabled) {
+    @apply border-primary-500/70 bg-zinc-100 text-primary-700;
+  }
+
+  .row-action-button:active:not(:disabled) {
+    @apply bg-zinc-200/70;
   }
 
   .primary-button {
@@ -277,10 +294,6 @@
     filter: blur(70px);
     background: rgba(120, 149, 154, 0.13);
     animation: ambient-drift 18s ease-in-out infinite;
-  }
-
-  .resource-row {
-    animation: fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .skeleton-shimmer {

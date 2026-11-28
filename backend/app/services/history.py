@@ -4,6 +4,7 @@ import logging
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.core.logging import log_operation
 from app.db.database import commit_or_rollback
 from app.models.search_history import SearchHistory
 from app.schemas import history as schemas_history
@@ -51,6 +52,11 @@ def record_search_keyword(data: schemas_history.SearchHistoryCreateRequest, db: 
 
     commit_or_rollback(db)
     db.refresh(entity)
+    log_operation(
+        "search",
+        f"搜索关键词: {keyword}",
+        description=f"累计 {entity.search_count} 次",
+    )
     return schemas_history.SearchHistoryItemResponse.model_validate(entity)
 
 
@@ -60,8 +66,10 @@ def delete_history(history_id: int, db: Session):
     if not entity:
         raise ServiceException(ErrorCode.DATA_NOT_FOUND, "搜索历史不存在")
 
+    keyword = entity.keyword
     db.delete(entity)
     commit_or_rollback(db)
+    log_operation("history_delete", f"删除搜索历史: {keyword}")
     return schemas_history.SearchHistoryDeleteResponse(
         deleted_count=1,
         message="搜索历史已删除",
@@ -73,7 +81,7 @@ def clear_history(db: Session):
     total = db.scalar(select(func.count()).select_from(SearchHistory)) or 0
     db.execute(delete(SearchHistory))
     commit_or_rollback(db)
-    logger.info(f"清空搜索历史: deleted_count={total}")
+    log_operation("history_clear", f"清空搜索历史（{total} 条）")
     return schemas_history.SearchHistoryDeleteResponse(
         deleted_count=total,
         message="搜索历史已清空",

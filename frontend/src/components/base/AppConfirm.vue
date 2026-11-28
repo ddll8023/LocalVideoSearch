@@ -1,15 +1,22 @@
+<!-- 通用确认弹窗：基于 AppModal 的危险或高影响操作二次确认 -->
 <template>
-  <AppModal :model-value="modelValue" :title="title" max-width="max-w-sm" @update:model-value="handleCancel">
+  <AppModal
+    :model-value="modelValue"
+    :title="title"
+    :persistent="loading"
+    max-width="max-w-sm"
+    @update:model-value="handleCancel"
+  >
     <p class="text-sm leading-6 text-zinc-600">{{ message }}</p>
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <button type="button" class="toolbar-button" @click="handleCancel">
+        <button type="button" class="toolbar-button" :disabled="loading" @click="handleCancel">
           {{ cancelText }}
         </button>
         <button
           type="button"
-          class="inline-flex h-9 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium text-white transition"
+          class="inline-flex h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50"
           :class="danger ? 'bg-red-600 hover:bg-red-700' : 'bg-zinc-950 hover:bg-zinc-800'"
           :disabled="loading"
           @click="handleConfirm"
@@ -30,7 +37,7 @@
  */
 import AppModal from '@/components/base/AppModal.vue'
 
-defineProps({
+const props = defineProps({
   modelValue: {
     type: Boolean,
     default: false
@@ -64,10 +71,12 @@ defineProps({
 const emit = defineEmits(['update:modelValue', 'confirm', 'cancel'])
 
 const handleConfirm = () => {
+  if (props.loading) return
   emit('confirm')
 }
 
 const handleCancel = () => {
+  if (props.loading) return
   emit('update:modelValue', false)
   emit('cancel')
 }

@@ -5,6 +5,7 @@ import math
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
+from app.core.logging import log_operation
 from app.db.database import commit_or_rollback
 from app.models.favorite import Favorite
 from app.schemas import favorites as schemas_favorites
@@ -53,7 +54,11 @@ def create_favorite(data: schemas_favorites.FavoriteCreateRequest, db: Session):
     db.add(entity)
     commit_or_rollback(db)
     db.refresh(entity)
-    logger.info(f"添加收藏: site_id={data.site_id} vod_id={data.vod_id}")
+    log_operation(
+        "favorite_add",
+        f"添加收藏: {entity.title}",
+        description=f"站点 {data.site_id} · 视频ID {data.vod_id}",
+    )
     return schemas_favorites.FavoriteItemResponse.model_validate(entity)
 
 
@@ -76,9 +81,14 @@ def delete_favorite(favorite_id: int, db: Session):
     if not entity:
         raise ServiceException(ErrorCode.DATA_NOT_FOUND, "收藏不存在")
 
+    title = entity.title
     db.delete(entity)
     commit_or_rollback(db)
-    logger.info(f"取消收藏: favorite_id={favorite_id}")
+    log_operation(
+        "favorite_remove",
+        f"取消收藏: {title}",
+        description=f"收藏ID {favorite_id}",
+    )
     return schemas_favorites.FavoriteDeleteResponse(
         id=favorite_id,
         message="已取消收藏",

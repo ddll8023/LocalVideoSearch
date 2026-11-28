@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from app.constants import resources as constants_resources
 from app.core.config import settings
+from app.core.logging import log_operation
 from app.schemas import resources as schemas_resources
 from app.schemas.response import ErrorCode, PaginationInfo
 from app.services import monitor as services_monitor
@@ -95,6 +96,13 @@ def toggle_site_enabled(site_id: str):
         target_site.enabled = not target_site.enabled
         save_resource_config(sites)
 
+    log_operation(
+        "site_toggle",
+        f"{'启用' if target_site.enabled else '禁用'}站点: {target_site.name}",
+        description=f"site_id={target_site.site_id}",
+        site_name=target_site.name,
+    )
+
     return schemas_resources.ResourceSiteToggleResponse(
         site_id=target_site.site_id,
         enabled=target_site.enabled,
@@ -102,9 +110,16 @@ def toggle_site_enabled(site_id: str):
     )
 
 
-async def test_site_connection(site_id: str):
-    """测试资源站连接"""
+async def test_site_connection(site_id: str, record_operation: bool = True):
+    """测试资源站连接；批量测试时可关闭单站操作日志以避免刷屏"""
     response, _, _ = await _probe_site(get_site_detail(site_id))
+    if record_operation:
+        log_operation(
+            "site_test",
+            f"测试站点: {response.site_name}",
+            description=f"{'成功' if response.success else '失败'} · {response.elapsed_ms}ms",
+            site_name=response.site_name,
+        )
     return response
 
 
@@ -218,7 +233,12 @@ def create_site(data: schemas_resources.ResourceSiteCreateRequest):
         )
         sites.append(new_site)
         save_resource_config(sites)
-    logger.info(f"新增资源站: site_id={new_site.site_id} name={new_site.name}")
+    log_operation(
+        "site_create",
+        f"新增资源站: {new_site.name}",
+        description=f"site_id={new_site.site_id}",
+        site_name=new_site.name,
+    )
     return new_site
 
 
@@ -247,7 +267,12 @@ def update_site(site_id: str, data: schemas_resources.ResourceSiteUpdateRequest)
             setattr(target_site, key, value)
 
         save_resource_config(sites)
-    logger.info(f"更新资源站: site_id={site_id} fields={list(update_data)}")
+    log_operation(
+        "site_update",
+        f"更新资源站: {target_site.name}",
+        description=f"site_id={site_id} · 字段 {','.join(update_data)}",
+        site_name=target_site.name,
+    )
     return target_site
 
 
@@ -259,12 +284,19 @@ def delete_site(site_id: str):
 
     with _config_lock:
         sites = load_resource_config()
+        target_site = next((site for site in sites if site.site_id == site_id), None)
         remaining_sites = [site for site in sites if site.site_id != site_id]
         if len(remaining_sites) == len(sites):
             raise ServiceException(ErrorCode.DATA_NOT_FOUND, "资源站不存在")
 
         save_resource_config(remaining_sites)
-    logger.info(f"删除资源站: site_id={site_id}")
+    site_label = target_site.name if target_site else site_id
+    log_operation(
+        "site_delete",
+        f"删除资源站: {site_label}",
+        description=f"site_id={site_id}",
+        site_name=site_label,
+    )
     return schemas_resources.ResourceSiteDeleteResponse(
         site_id=site_id,
         message="资源站已删除",
@@ -282,7 +314,7 @@ async def test_enabled_sites():
 
     async def _test_with_limit(site):
         async with semaphore:
-            return await test_site_connection(site.site_id)
+            return await test_site_connection(site.site_id, record_operation=False)
 
     raw_results = await asyncio.gather(
         *[_test_with_limit(site) for site in enabled_sites],
@@ -309,6 +341,10 @@ async def test_enabled_sites():
             results.append(raw_result)
 
     success_count = len([result for result in results if result.success])
+    log_operation(
+        "site_batch_test",
+        f"批量测试站点: 成功 {success_count}/{len(results)}",
+    )
     return schemas_resources.ResourceSiteBatchTestResponse(
         total=len(results),
         success_count=success_count,
@@ -320,6 +356,7 @@ async def test_enabled_sites():
 def export_config():
     """导出资源站配置"""
     sites = load_resource_config()
+    log_operation("config_export", f"导出站点配置（{len(sites)} 个）")
     return schemas_resources.ResourceConfigExportResponse(sites=sites)
 
 
@@ -333,15 +370,15 @@ def import_config(data: schemas_resources.ResourceConfigImportRequest):
 
     with _config_lock:
         save_resource_config(data.sites)
-    logger.info(f"导入资源站配置: count={len(data.sites)}")
+    log_operation("config_import", f"导入站点配置（{len(data.sites)} 个）")
     return schemas_resources.ResourceConfigImportResponse(
         imported_count=len(data.sites),
         message="配置导入成功",
     )
 
 
-async def sync_catalog():
-    """同步资源站目录，按真实搜索探测结果与内容过滤自动启停站点"""
+async def sync_catalog(manual: bool = False):
+    """同步资源站目录，按真实搜索探测结果与内容过滤自动启停站点；manual=True 时写入手动操作日志"""
     # 已有同步在跑时等待其结束，直接返回最近一次结果，避免手动同步报错
     if _sync_lock.locked():
         async with _sync_lock:
@@ -482,6 +519,11 @@ async def sync_catalog():
             f"enabled={enabled_count} disabled={disabled_count} "
             f"url_updated={len(updated_url_ids)}"
         )
+        if manual:
+            log_operation(
+                "catalog_sync",
+                f"手动同步目录: 新增 {applied_added} · 启用 {enabled_count} · 禁用 {disabled_count}",
+            )
         return schemas_resources.ResourceCatalogSyncResponse(
             synced_at=synced_at,
             catalog_total=len(candidates),
@@ -621,6 +663,8 @@ def set_sort_mode(mode: str):
     with _config_lock:
         sites = load_resource_config()
         save_resource_config(sites, sort_mode=mode)
+    mode_label = "手动排序" if mode == constants_resources.RESOURCE_SORT_MODE_MANUAL else "成功率排序"
+    log_operation("site_sort_mode", f"切换排序模式: {mode_label}")
     return schemas_resources.ResourceSiteSortModeResponse(
         mode=mode,
         message=f"站点排序已切换为{'手动' if mode == constants_resources.RESOURCE_SORT_MODE_MANUAL else '成功率'}",
@@ -644,6 +688,7 @@ def reorder_sites(site_ids: list[str]):
         )
         save_resource_config(ordered_sites)
 
+    log_operation("site_reorder", f"调整站点顺序（{len(ordered_sites)} 个）")
     return schemas_resources.ResourceSiteReorderResponse(
         site_ids=[site.site_id for site in ordered_sites],
         message="站点顺序已保存",

@@ -1,29 +1,32 @@
+<!-- 全局消息提示：右下角浮层通知队列 -->
 <template>
-  <div class="pointer-events-none fixed bottom-6 right-6 z-[100] flex w-80 flex-col gap-2">
-    <TransitionGroup name="toast">
-      <div
-        v-for="toast in toastStore.toasts"
-        :key="toast.id"
-        class="toast-card pointer-events-auto flex items-start gap-3 rounded-lg border bg-panel/95 px-4 py-3 shadow-lift backdrop-blur"
-        :class="typeClasses[toast.type] || typeClasses.info"
-      >
-        <font-awesome-icon
-          :icon="typeIcons[toast.type] || typeIcons.info"
-          class="mt-0.5 flex-shrink-0"
-          aria-hidden="true"
-        />
-        <p class="flex-1 text-sm leading-5">{{ toast.message }}</p>
-        <button
-          type="button"
-          class="flex-shrink-0 text-zinc-400 transition hover:text-zinc-600"
-          aria-label="关闭提示"
-          @click="toastStore.removeToast(toast.id)"
+  <Teleport to="body">
+    <div class="pointer-events-none fixed bottom-6 right-6 z-[100] flex w-80 flex-col gap-2">
+      <TransitionGroup name="toast">
+        <div
+          v-for="toast in toastStore.toasts"
+          :key="toast.id"
+          class="toast-card pointer-events-auto flex items-start gap-3 rounded-lg border bg-panel/95 px-4 py-3 shadow-lift backdrop-blur"
+          :class="typeClasses[toast.type] || typeClasses.info"
         >
-          <font-awesome-icon :icon="['fas', 'xmark']" aria-hidden="true" />
-        </button>
-      </div>
-    </TransitionGroup>
-  </div>
+          <font-awesome-icon
+            :icon="typeIcons[toast.type] || typeIcons.info"
+            class="mt-0.5 flex-shrink-0"
+            aria-hidden="true"
+          />
+          <p class="flex-1 text-sm leading-5">{{ toast.message }}</p>
+          <button
+            type="button"
+            class="flex-shrink-0 text-zinc-400 transition hover:text-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            aria-label="关闭提示"
+            @click="toastStore.removeToast(toast.id)"
+          >
+            <font-awesome-icon :icon="['fas', 'xmark']" aria-hidden="true" />
+          </button>
+        </div>
+      </TransitionGroup>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>

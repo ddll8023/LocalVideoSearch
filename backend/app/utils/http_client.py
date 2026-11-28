@@ -4,6 +4,7 @@ import json
 import logging
 import time
 from typing import Any
+import uuid
 
 import httpx
 
@@ -50,11 +51,7 @@ async def request_with_logging(
     """发送 HTTP 请求并记录日志；目录同步探测可关闭日志避免污染搜索统计"""
     request_logger = RequestLogger(site_name=site_name) if log_request else None
     start_time = time.perf_counter()
-    request_id = (
-        request_logger.log_request_start(url=url, params=params)
-        if request_logger
-        else ""
-    )
+    request_id = str(uuid.uuid4())[:8] if request_logger else ""
 
     try:
         response = await client.get(url, params=params, headers=headers, timeout=timeout)
@@ -69,6 +66,8 @@ async def request_with_logging(
                     error_message="响应状态异常",
                     elapsed_ms=elapsed_ms,
                     status_code=response.status_code,
+                    url=url,
+                    params=params,
                 )
             return {
                 "success": False,
@@ -88,6 +87,8 @@ async def request_with_logging(
                     error_message="服务响应解析失败",
                     elapsed_ms=elapsed_ms,
                     status_code=response.status_code,
+                    url=url,
+                    params=params,
                 )
             return {
                 "success": False,
@@ -105,6 +106,8 @@ async def request_with_logging(
                 status_code=response.status_code,
                 elapsed_ms=elapsed_ms,
                 data_count=data_count,
+                url=url,
+                params=params,
             )
         return {
             "success": True,
@@ -122,6 +125,8 @@ async def request_with_logging(
                 request_id=request_id,
                 timeout=timeout,
                 elapsed_ms=elapsed_ms,
+                url=url,
+                params=params,
             )
         return {
             "success": False,
@@ -139,6 +144,8 @@ async def request_with_logging(
                 request_id=request_id,
                 error_message="网络请求失败",
                 elapsed_ms=elapsed_ms,
+                url=url,
+                params=params,
             )
         return {
             "success": False,
@@ -157,6 +164,8 @@ async def request_with_logging(
                 request_id=request_id,
                 error_message="网络请求失败",
                 elapsed_ms=elapsed_ms,
+                url=url,
+                params=params,
             )
         return {
             "success": False,

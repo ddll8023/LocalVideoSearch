@@ -53,7 +53,8 @@ export function deleteResourceSite(siteId) {
  * @returns {Promise} 批量测试结果（total/success_count/failed_count/results）
  */
 export function testAllResourceSites() {
-  return request.post('/api/v1/resources/sites/test-all', {})
+  // 批量测试逐站请求耗时较长，避免被全局默认 30 秒超时中断
+  return request.post('/api/v1/resources/sites/test-all', {}, { timeout: 300000 })
 }
 
 /**

@@ -7,6 +7,7 @@ import httpx
 
 from app.constants import videos as constants_videos
 from app.core.config import settings
+from app.core.logging import log_operation
 from app.schemas import videos as schemas_videos
 from app.schemas.response import ErrorCode, PaginationInfo
 from app.services import resources as services_resources
@@ -136,6 +137,12 @@ async def query_video_detail(query: schemas_videos.VideoDetailRequest):
 
         for video in search_result.lists:
             if str(video.id) == str(vod_id):
+                log_operation(
+                    "view_detail",
+                    f"查看详情: {video.title}",
+                    description=f"站点 {search_result.site_name} · 视频ID {vod_id}",
+                    site_name=search_result.site_name,
+                )
                 return schemas_videos.VideoDetailResponse(
                     site_id=search_result.site_id,
                     site_name=search_result.site_name,

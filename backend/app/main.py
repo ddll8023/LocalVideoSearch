@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1 import router as v1_router
 from app.core.config import settings
-from app.core.logging import setup_logging
+from app.core.logging import reset_request_context, set_request_context, setup_logging
 from app.db.database import init_db
 from app.schemas.response import ErrorCode, error
 from app.services import resources as services_resources
@@ -52,6 +52,28 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _resolve_client_ip(request: Request) -> str:
+    """按反代转发头与直连套接字依次解析客户端 IP"""
+    forwarded = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    real_ip = (request.headers.get("x-real-ip") or "").strip()
+    direct_ip = request.client.host if request.client else ""
+    raw_ip = forwarded or real_ip or direct_ip
+    return "".join(raw_ip.split())[:64]
+
+
+@app.middleware("http")
+async def attach_request_context(request: Request, call_next):
+    """在请求生命周期内写入来源 IP 与 UA，供日志格式化器自动附带"""
+    client_ip = _resolve_client_ip(request)
+    user_agent = (request.headers.get("user-agent") or "").replace("\n", " ").replace("\r", " ").strip()[:200]
+    token = set_request_context(client_ip=client_ip, user_agent=user_agent)
+    try:
+        return await call_next(request)
+    finally:
+        reset_request_context(token)
+
 
 app.include_router(v1_router.router)
 

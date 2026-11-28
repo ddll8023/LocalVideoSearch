@@ -1,3 +1,4 @@
+<!-- 系统日志页：分页筛选、详情查看、导出和清理系统/请求/操作日志 -->
 <template>
   <section class="space-y-6">
     <header class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -27,7 +28,7 @@
       </div>
     </header>
 
-    <div class="stagger-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="stagger-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
       <div v-for="item in statItems" :key="item.label" class="surface rounded-lg p-5">
         <div class="flex items-center justify-between gap-3">
           <p class="text-sm text-zinc-500">{{ item.label }}</p>
@@ -51,7 +52,7 @@
         />
         <input v-model="filters.startTime" class="field-input" type="datetime-local" />
         <input v-model="filters.endTime" class="field-input" type="datetime-local" />
-        <input v-model="filters.keyword" class="field-input" type="search" placeholder="关键词" />
+        <input v-model="filters.keyword" class="field-input" type="search" placeholder="关键词 / IP / 动作" />
         <button class="primary-button" type="button" :disabled="loading" @click="handleSearch">
           <font-awesome-icon :icon="['fas', 'magnifying-glass']" aria-hidden="true" />
           <span>筛选</span>
@@ -78,6 +79,13 @@
             {{ item.level || '-' }}
           </span>
           <span>{{ typeLabelMap[item.log_type] || item.log_type }}</span>
+          <span
+            v-if="item.operation_type"
+            class="rounded bg-amber-50 px-2 py-0.5 text-amber-700"
+          >
+            {{ formatOperationType(item.operation_type) }}
+          </span>
+          <span v-if="item.client_ip" class="font-mono text-zinc-600">IP {{ item.client_ip }}</span>
           <span v-if="item.site">{{ item.site }}</span>
           <span v-if="item.elapsed_ms">{{ item.elapsed_ms }}ms</span>
         </div>
@@ -196,9 +204,38 @@ const levelClassMap = {
   ERROR: 'rounded bg-red-50 px-2 py-0.5 text-red-700'
 }
 
+const operationLabelMap = {
+  search: '搜索影片',
+  view_detail: '查看详情',
+  play_video: '播放视频',
+  favorite_add: '添加收藏',
+  favorite_remove: '取消收藏',
+  history_delete: '删除历史',
+  history_clear: '清空历史',
+  play_record_delete: '删除播放记录',
+  play_record_clear: '清空播放记录',
+  site_create: '新增站点',
+  site_update: '更新站点',
+  site_delete: '删除站点',
+  site_toggle: '启停站点',
+  site_test: '测试站点',
+  site_batch_test: '批量测试站点',
+  site_sort_mode: '切换排序模式',
+  site_reorder: '调整站点顺序',
+  config_import: '导入站点配置',
+  config_export: '导出站点配置',
+  catalog_sync: '同步目录',
+  logs_export: '导出日志',
+  logs_clear: '清理日志'
+}
+
+const formatOperationType = (operationType) =>
+  operationType ? operationLabelMap[operationType] || operationType : ''
+
 const statItems = computed(() => [
   { label: '日志总数', value: stats.value.total ?? 0, icon: ['fas', 'list'] },
   { label: '请求日志', value: stats.value.request_count ?? 0, icon: ['fas', 'server'] },
+  { label: '操作日志', value: stats.value.operation_count ?? 0, icon: ['fas', 'pen'] },
   { label: '最近错误', value: stats.value.recent_error_count ?? 0, icon: ['fas', 'triangle-exclamation'] },
   { label: '最新时间', value: stats.value.latest_time || '-', icon: ['fas', 'clock-rotate-left'] }
 ])
@@ -215,6 +252,10 @@ const selectedLogFields = computed(() => {
   const fields = [
     ['级别', selectedLog.value.level],
     ['类型', typeLabelMap[selectedLog.value.log_type] || selectedLog.value.log_type],
+    ['操作', formatOperationType(selectedLog.value.operation_type)],
+    ['说明', selectedLog.value.description],
+    ['客户端 IP', selectedLog.value.client_ip],
+    ['User-Agent', selectedLog.value.user_agent],
     ['日志器', selectedLog.value.logger_name],
     ['消息', selectedLog.value.message],
     ['站点', selectedLog.value.site],
@@ -223,9 +264,7 @@ const selectedLogFields = computed(() => {
     ['数据量', selectedLog.value.data_count],
     ['请求ID', selectedLog.value.request_id],
     ['URL', selectedLog.value.url],
-    ['错误', selectedLog.value.error],
-    ['操作', selectedLog.value.operation_type],
-    ['说明', selectedLog.value.description]
+    ['错误', selectedLog.value.error]
   ]
   return fields
     .filter((item) => item[1] !== undefined && item[1] !== null && item[1] !== '')

@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 
 from app.core.config import settings
+from app.core.logging import log_operation
 from app.schemas import logs as schemas_logs
 from app.schemas.response import ErrorCode, PaginatedResponse, PaginationInfo
 from app.utils.exception import ServiceException
@@ -101,7 +102,7 @@ def export_logs(query: schemas_logs.LogExportRequest):
         content = _build_csv_content(entries)
         media_type = "text/csv"
 
-    logger.info(f"日志导出完成: format={export_format} count={len(entries)}")
+    log_operation("logs_export", f"导出日志: {export_format.upper()}（{len(entries)} 条）")
     return filename, content, media_type
 
 
@@ -118,6 +119,7 @@ def clear_logs(request: schemas_logs.ClearLogsRequest):
         logger.error(f"日志清理失败: error={exc}", exc_info=True)
         raise ServiceException(ErrorCode.INTERNAL_ERROR, "日志清理失败") from exc
 
+    log_operation("logs_clear", f"清理日志（原 {len(entries)} 条）")
     return schemas_logs.ClearLogsResponse(
         cleared_count=len(entries),
         message="日志已清理",

@@ -5,6 +5,7 @@ import math
 from sqlalchemy import and_, delete, func, select
 from sqlalchemy.orm import Session
 
+from app.core.logging import log_operation
 from app.db.database import commit_or_rollback
 from app.models.play_record import PlayRecord
 from app.schemas import play_records as schemas_play_records
@@ -58,6 +59,12 @@ def upsert_play_record(data: schemas_play_records.PlayRecordUpsertRequest, db: S
             and_(PlayRecord.site_id == data.site_id, PlayRecord.vod_id == data.vod_id)
         )
     )
+    # 仅在首次观看或切换线路/剧集时记录播放动作，避免进度心跳刷屏
+    should_log = (
+        entity is None
+        or entity.episode_name != data.episode_name
+        or entity.line_name != data.line_name
+    )
     if entity:
         for key, value in data.model_dump().items():
             setattr(entity, key, value)
@@ -68,6 +75,12 @@ def upsert_play_record(data: schemas_play_records.PlayRecordUpsertRequest, db: S
 
     commit_or_rollback(db)
     db.refresh(entity)
+    if should_log:
+        log_operation(
+            "play_video",
+            f"播放视频: {data.title}",
+            description=f"{data.line_name or '默认线路'} · {data.episode_name or '第1集'}",
+        )
     return schemas_play_records.PlayRecordItemResponse.model_validate(entity)
 
 
@@ -77,8 +90,10 @@ def delete_play_record(record_id: int, db: Session):
     if not entity:
         raise ServiceException(ErrorCode.DATA_NOT_FOUND, "播放记录不存在")
 
+    title = entity.title
     db.delete(entity)
     commit_or_rollback(db)
+    log_operation("play_record_delete", f"删除播放记录: {title}")
     return schemas_play_records.PlayRecordDeleteResponse(
         deleted_count=1,
         message="播放记录已删除",
@@ -90,7 +105,7 @@ def clear_play_records(db: Session):
     total = db.scalar(select(func.count()).select_from(PlayRecord)) or 0
     db.execute(delete(PlayRecord))
     commit_or_rollback(db)
-    logger.info(f"清空播放记录: deleted_count={total}")
+    log_operation("play_record_clear", f"清空播放记录（{total} 条）")
     return schemas_play_records.PlayRecordDeleteResponse(
         deleted_count=total,
         message="播放记录已清空",

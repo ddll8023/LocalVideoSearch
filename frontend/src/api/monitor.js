@@ -1,3 +1,4 @@
+/** 监控 API 请求封装：概览、趋势、站点性能、热门关键词与访问动作统计 */
 import request from '@/utils/request'
 
 export function getDashboardOverview() {
@@ -29,4 +30,8 @@ export function getHotKeywords({ hours = 24, limit = 10 } = {}) {
     hours,
     limit
   })
+}
+
+export function getActivityStats({ hours = 24 } = {}) {
+  return request.post('/api/v1/monitor/activity-stats', { hours })
 }

@@ -165,7 +165,7 @@ def query_catalog_status(_request: schemas_resources.ResourceCatalogStatusReques
 async def sync_resource_catalog(_request: schemas_resources.ResourceCatalogSyncRequest):
     """立即同步资源站目录并自动启停"""
     try:
-        result = await services_resources.sync_catalog()
+        result = await services_resources.sync_catalog(manual=True)
         return success(data=result)
     except ServiceException as exc:
         return error(code=exc.code, message=exc.message)

@@ -99,3 +99,16 @@ def query_hot_keywords(request: schemas_monitor.HotKeywordsRequest):
         return success(data=result)
     except ServiceException as exc:
         return error(code=exc.code, message=exc.message)
+
+
+@router.post(
+    "/activity-stats",
+    response_model=ApiResponse[schemas_monitor.ActivityStatsResponse],
+)
+def query_activity_stats(request: schemas_monitor.MonitorWindowRequest):
+    """查询客户端 IP 与操作动作统计"""
+    try:
+        result = services_monitor.get_activity_stats(request.hours)
+        return success(data=result)
+    except ServiceException as exc:
+        return error(code=exc.code, message=exc.message)
