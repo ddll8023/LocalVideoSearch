@@ -101,15 +101,15 @@ uv sync --directory backend --group build
 **macOS**
 
 ```bash
-./start-dev.command
+scripts/start-dev.command
 ```
 
-> `start-dev.command` 会先尝试结束占用 `4739`、`4740` 端口的进程，再启动 Vite 和 Electron。执行前请确认这些端口上没有其他需要保留的服务。
+> `scripts/start-dev.command` 会先尝试结束占用 `4739`、`4740` 端口的进程，再启动 Vite 和 Electron。执行前请确认这些端口上没有其他需要保留的服务。
 
 **Windows**
 
-```bat
-start-dev.bat
+```cmd
+scripts\start-dev.cmd
 ```
 
 两个脚本都会先启动前端开发服务，再启动 Electron；Electron 会自动启动本地 FastAPI 后端。Vite 监听全部网卡，同网段设备可通过 `http://<局域网 IP>:4739` 访问，接口由 Vite 代理转发到本机后端，详见[局域网访问](#局域网访问仅开发态)。
@@ -137,15 +137,15 @@ uv run --directory backend uvicorn app.main:app \
   --reload
 ```
 
-macOS 可运行 `./start-backend.command`，Windows 可运行 `start-backend.bat`，两者默认监听 `127.0.0.1`。单独打开前端而不启动 Electron 时，需要同时运行此后端服务。
+macOS 可运行 `scripts/start-backend.command`，Windows 可运行 `scripts\start-backend.cmd`，两者默认监听 `127.0.0.1`。单独打开前端而不启动 Electron 时，需要同时运行此后端服务。
 
 ### 局域网访问（仅开发态）
 
 开发态只暴露前端开发服务：Vite 监听全部网卡，浏览器用同源路径 `/api/...` 请求接口，再由 Vite 代理转发到 `127.0.0.1:4740`。后端不需要监听局域网，打包后的桌面应用也仍只监听本机回环。
 
-- 一键脚本：`./start-dev.command`（macOS）、`start-dev.bat`（Windows）同时启动前端、Electron 与后端。
-- 仅前端：`./start-frontend.command`（macOS）、`start-frontend.bat`（Windows）。
-- 仅后端：`./start-backend.command`（macOS）、`start-backend.bat`（Windows），默认监听 `127.0.0.1:4740`。
+- 一键脚本：`scripts/start-dev.command`（macOS）、`scripts\start-dev.cmd`（Windows）同时启动前端、Electron 与后端。
+- 仅前端：`scripts/start-frontend.command`（macOS）、`scripts\start-frontend.cmd`（Windows）。
+- 仅后端：`scripts/start-backend.command`（macOS）、`scripts\start-backend.cmd`（Windows），默认监听 `127.0.0.1:4740`。
 
 只跑前端脚本时后端不会自动启动，需另外运行后端脚本；否则页面能打开但所有接口都会失败。
 
@@ -239,12 +239,12 @@ VideoSearch/
 
 | 脚本 | 作用 |
 |---|---|
-| `start-dev.command`（macOS） | 启动 Vite 与 Electron，Electron 自动拉起后端；前端监听全部网卡 |
-| `start-dev.bat`（Windows） | 同上 |
-| `start-frontend.command`（macOS） | 仅启动 Vite 开发服务，监听全部网卡 |
-| `start-frontend.bat`（Windows） | 同上 |
-| `start-backend.command`（macOS） | 仅启动后端，供单独调试，默认监听 `127.0.0.1` |
-| `start-backend.bat`（Windows） | 同上 |
+| `scripts/start-dev.command`（macOS） | 启动 Vite 与 Electron，Electron 自动拉起后端；前端监听全部网卡 |
+| `scripts\start-dev.cmd`（Windows） | 同上 |
+| `scripts/start-frontend.command`（macOS） | 仅启动 Vite 开发服务，监听全部网卡 |
+| `scripts\start-frontend.cmd`（Windows） | 同上 |
+| `scripts/start-backend.command`（macOS） | 仅启动后端，供单独调试，默认监听 `127.0.0.1` |
+| `scripts\start-backend.cmd`（Windows） | 同上 |
 
 ### 前端
 
