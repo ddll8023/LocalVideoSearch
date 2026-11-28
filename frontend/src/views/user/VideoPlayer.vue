@@ -91,13 +91,14 @@
 <script setup>
 /**
  * 视频播放页
- * 功能描述：基于 Artplayer 的视频播放，支持多线路切换、剧集切换、自动连播、播放进度记忆与续播、音量倍速记忆
+ * 功能描述：基于西瓜播放器（xgplayer + xgplayer-hls）的视频播放，支持多线路切换、剧集切换、自动连播、播放进度记忆与续播、音量倍速记忆
  * 依赖组件：AppAlert、AppEmptyState、AppLoadingState
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import Artplayer from 'artplayer'
-import Hls from 'hls.js'
+import Player, { Events } from 'xgplayer'
+import HlsPlugin from 'xgplayer-hls'
+import 'xgplayer/dist/index.min.css'
 
 import { useToastStore } from '@/stores/toast'
 import { useVideoStore } from '@/stores/video'
@@ -112,6 +113,7 @@ const VOLUME_KEY = 'videosearch.player.volume'
 const RATE_KEY = 'videosearch.player.rate'
 const AUTONEXT_KEY = 'videosearch.player.autonext'
 const SAVE_INTERVAL_MS = 10000
+const THEME_COLOR = '#78959a'
 
 const props = defineProps({
   siteId: { type: String, required: true },
@@ -133,7 +135,7 @@ const currentLineName = ref(props.line || '')
 const currentEpisodeIndex = ref(Math.max(Number(props.episode) || 0, 0))
 const autoNext = ref(localStorage.getItem(AUTONEXT_KEY) !== 'false')
 
-let art = null
+let player = null
 let pendingSeek = 0
 let lastSaveAt = 0
 
@@ -217,42 +219,23 @@ const loadResumeRecord = async () => {
 }
 
 const applyPendingSeek = () => {
-  if (!art || pendingSeek <= 0) return
-  if (art.duration > 0) {
-    art.seek = pendingSeek
+  if (!player || pendingSeek <= 0) return
+  if (player.duration > 0) {
+    player.currentTime = pendingSeek
     pendingSeek = 0
   } else {
-    art.once('video:loadedmetadata', () => {
-      if (pendingSeek > 0) {
-        art.seek = pendingSeek
-        pendingSeek = 0
-      }
-    })
+    // 元数据未就绪拿不到时长时，挂到 durationchange 上重试，直到拿到有效时长
+    player.once(Events.DURATION_CHANGE, applyPendingSeek)
   }
 }
 
 /**
  * 播放器生命周期
  */
-const playM3u8 = (video, url, artInstance) => {
-  if (Hls.isSupported()) {
-    if (artInstance.hls) artInstance.hls.destroy()
-    const hls = new Hls()
-    hls.loadSource(url)
-    hls.attachMedia(video)
-    artInstance.hls = hls
-    artInstance.on('destroy', () => hls.destroy())
-  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-    video.src = url
-  } else {
-    toastStore.error('当前环境不支持 m3u8 播放')
-  }
-}
-
 const destroyPlayer = () => {
-  if (!art) return
-  art.destroy(true)
-  art = null
+  if (!player) return
+  player.destroy()
+  player = null
 }
 
 const setupPlayer = async (url) => {
@@ -260,44 +243,47 @@ const setupPlayer = async (url) => {
   await nextTick()
   if (!url || !playerRef.value) return
 
-  art = new Artplayer({
-    container: playerRef.value,
+  // xgplayer-hls 注册后会接管所有资源（源码 beforePlayerInit 不做格式校验），mp4 走原生 video，需按格式条件注册
+  player = new Player({
+    el: playerRef.value,
     url,
-    type: currentFormat.value === 'm3u8' ? 'm3u8' : '',
-    customType: { m3u8: playM3u8 },
-    volume: Number(localStorage.getItem(VOLUME_KEY) ?? 0.7),
+    plugins: currentFormat.value === 'm3u8' ? [HlsPlugin] : [],
+    width: '100%',
+    height: '100%',
     autoplay: true,
-    playbackRate: true,
-    setting: true,
-    hotkey: true,
+    volume: Number(localStorage.getItem(VOLUME_KEY) ?? 0.7),
+    playbackRate: [0.5, 0.75, 1, 1.25, 1.5, 2],
     pip: true,
-    fullscreen: true,
-    fullscreenWeb: true,
-    theme: '#78959a',
-    lang: 'zh-cn'
+    cssFullscreen: true,
+    keyShortcut: true,
+    lang: 'zh-cn',
+    commonStyle: {
+      playedColor: THEME_COLOR,
+      volumeColor: THEME_COLOR
+    }
   })
 
-  art.on('ready', () => {
+  player.on(Events.READY, () => {
     const savedRate = Number(localStorage.getItem(RATE_KEY))
     if (savedRate > 0 && savedRate !== 1) {
-      art.playbackRate = savedRate
+      player.playbackRate = savedRate
     }
     applyPendingSeek()
   })
-  art.on('video:volumechange', () => {
-    localStorage.setItem(VOLUME_KEY, String(art.volume))
+  player.on(Events.VOLUME_CHANGE, () => {
+    localStorage.setItem(VOLUME_KEY, String(player.volume))
   })
-  art.on('video:ratechange', () => {
-    localStorage.setItem(RATE_KEY, String(art.playbackRate))
+  player.on(Events.RATE_CHANGE, () => {
+    localStorage.setItem(RATE_KEY, String(player.playbackRate))
   })
-  art.on('video:timeupdate', () => {
+  player.on(Events.TIME_UPDATE, () => {
     if (Date.now() - lastSaveAt >= SAVE_INTERVAL_MS) {
       saveProgress()
     }
   })
-  art.on('video:pause', () => saveProgress())
-  art.on('video:ended', handleEnded)
-  art.on('error', () => {
+  player.on(Events.PAUSE, () => saveProgress())
+  player.on(Events.ENDED, handleEnded)
+  player.on(Events.ERROR, () => {
     toastStore.error('播放失败，可尝试切换线路或剧集')
   })
 }
@@ -306,8 +292,8 @@ const setupPlayer = async (url) => {
  * 播放进度记忆
  */
 const saveProgress = (positionOverride = null) => {
-  if (!art || !props.keyword) return
-  const position = positionOverride ?? Math.floor(art.currentTime || 0)
+  if (!player || !props.keyword) return
+  const position = positionOverride ?? Math.floor(player.currentTime || 0)
   if (position < 1 && positionOverride === null) return
 
   lastSaveAt = Date.now()
@@ -321,7 +307,7 @@ const saveProgress = (positionOverride = null) => {
     episodeIndex: currentEpisodeIndex.value,
     episodeName: currentEpisode.value?.name || '',
     positionSeconds: position,
-    durationSeconds: Math.floor(art.duration || 0)
+    durationSeconds: Math.floor(player.duration || 0)
   }).catch(() => {})
 }
 

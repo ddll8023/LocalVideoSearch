@@ -14,13 +14,13 @@
     "@fortawesome/free-regular-svg-icons": "^6.7.2",
     "@fortawesome/free-solid-svg-icons": "^6.7.2",
     "@fortawesome/vue-fontawesome": "^3.0.8",
-    "artplayer": "^5.4.0",
     "axios": "^1.7.9",
     "echarts": "^5.5.1",
-    "hls.js": "^1.5.20",
     "pinia": "^3.0.1",
     "vue": "^3.5.13",
-    "vue-router": "^4.5.0"
+    "vue-router": "^4.5.0",
+    "xgplayer": "3.0.27",
+    "xgplayer-hls": "3.0.27"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.1",
