@@ -1,5 +1,4 @@
 """监控聚合服务"""
-from datetime import datetime, timedelta
 import time
 from urllib.parse import parse_qs, urlparse
 
@@ -66,7 +65,7 @@ def get_system_health_stats(hours: int):
         error_count=error_count,
         warning_count=warning_count,
         average_response_time=_average_response_time(requests),
-        latest_log_time=str(entries[0].get("time") or "") if entries else "",
+        latest_log_time=int(entries[0].get("timestamp") or 0) if entries else 0,
     )
 
 
@@ -78,8 +77,7 @@ def get_real_time_data():
 
     return schemas_monitor.RealTimeSummaryResponse(
         running=True,
-        generated_at=datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
-        latest_log_time=str(entries[0].get("time") or "") if entries else "",
+        latest_log_time=int(entries[0].get("timestamp") or 0) if entries else 0,
         recent_requests=len(requests),
         recent_errors=len(errors),
     )
@@ -147,14 +145,14 @@ def get_trends(hours: int):
         hours=hours,
         lists=[
             schemas_monitor.TrendPointResponse(
-                label=data["label"],
+                timestamp=key * 3600000,
                 search_count=data["search_count"],
                 error_count=data["error_count"],
                 average_response_time=round(data["elapsed_total"] / data["search_count"])
                 if data["search_count"]
                 else 0,
             )
-            for data in bucket_map.values()
+            for key, data in bucket_map.items()
         ],
     )
 
@@ -203,7 +201,6 @@ def get_activity_stats(hours: int):
                     "client_ip": client_ip,
                     "operation_count": 0,
                     "request_count": 0,
-                    "latest_time": str(entry.get("time") or ""),
                     "latest_ts": int(entry.get("timestamp") or 0),
                 },
             )
@@ -214,7 +211,6 @@ def get_activity_stats(hours: int):
             entry_ts = int(entry.get("timestamp") or 0)
             if entry_ts > client_data["latest_ts"]:
                 client_data["latest_ts"] = entry_ts
-                client_data["latest_time"] = str(entry.get("time") or "")
 
         if log_type == "operation":
             op_type = str(entry.get("operation_type") or "").strip()
@@ -239,7 +235,7 @@ def get_activity_stats(hours: int):
                 client_ip=item["client_ip"],
                 operation_count=item["operation_count"],
                 request_count=item["request_count"],
-                latest_time=item["latest_time"],
+                latest_time=item["latest_ts"],
             )
             for item in clients
         ],
@@ -309,19 +305,16 @@ def _build_rate(value: int, total: int):
 
 
 def _format_hour_key(timestamp: int):
-    """格式化完整小时桶键"""
-    return datetime.fromtimestamp(timestamp / 1000).strftime("%Y-%m-%d %H:00")
+    """按 epoch 整小时对齐分桶，桶起点与服务器时区无关，展示标签由前端本地化"""
+    return int(timestamp // 3600000)
 
 
 def _build_trend_buckets(hours: int):
-    """构造趋势桶"""
-    now = datetime.now().replace(minute=0, second=0, microsecond=0)
+    """构造最近 N 小时的 epoch 整小时趋势桶"""
+    now_hour = int(time.time() // 3600000)
     bucket_map = {}
     for index in range(max(1, hours) - 1, -1, -1):
-        bucket_time = now - timedelta(hours=index)
-        # 桶键使用完整日期小时，避免跨年时 "月-日 时" 撞桶；label 仅用于前端简短显示
-        bucket_map[bucket_time.strftime("%Y-%m-%d %H:00")] = {
-            "label": bucket_time.strftime("%m-%d %H:00"),
+        bucket_map[now_hour - index] = {
             "search_count": 0,
             "error_count": 0,
             "elapsed_total": 0,

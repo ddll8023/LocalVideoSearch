@@ -67,7 +67,7 @@
               <p class="mt-2 text-xl font-semibold text-zinc-900">{{ health.warning_count ?? 0 }}</p>
             </div>
           </div>
-          <p class="text-xs text-zinc-500">最新日志：{{ realTime.latest_log_time || health.latest_log_time || '-' }}</p>
+          <p class="text-xs text-zinc-500">最新日志：{{ formatDateTime(realTime.latest_log_time || health.latest_log_time) || '-' }}</p>
         </div>
       </section>
 
@@ -119,7 +119,7 @@
             <span class="truncate pr-2 font-mono text-xs text-zinc-900" :title="item.client_ip">{{ item.client_ip }}</span>
             <span>{{ item.operation_count }}</span>
             <span>{{ item.request_count }}</span>
-            <span class="truncate text-xs text-zinc-500" :title="item.latest_time">{{ item.latest_time || '-' }}</span>
+            <span class="truncate text-xs text-zinc-500" :title="formatDateTime(item.latest_time)">{{ formatDateTime(item.latest_time) || '-' }}</span>
           </div>
         </div>
         <AppEmptyState v-else title="暂无来源 IP 数据" description="发生接口请求或用户动作后会展示客户端 IP 访问统计。" :framed="false" />
@@ -174,6 +174,7 @@ import AppAlert from '@/components/base/AppAlert.vue'
 import AppEmptyState from '@/components/base/AppEmptyState.vue'
 import AppLoadingState from '@/components/base/AppLoadingState.vue'
 import AppSelect from '@/components/base/AppSelect.vue'
+import { formatDateTime, formatHourLabel } from '@/utils/format'
 
 echarts.use([BarChart, GridComponent, TooltipComponent, CanvasRenderer])
 
@@ -351,7 +352,7 @@ const stopAutoRefresh = () => {
 }
 
 /**
- * 更新搜索趋势柱状图（X 轴使用后端桶的 label 字段）
+ * 更新搜索趋势柱状图（X 轴由后端桶起点毫秒时间戳按浏览者时区格式化）
  */
 const updateTrendChart = async () => {
   if (!trendItems.value.length) return
@@ -373,7 +374,7 @@ const updateTrendChart = async () => {
     grid: { left: 8, right: 8, top: 24, bottom: 8, containLabel: true },
     xAxis: {
       type: 'category',
-      data: trendItems.value.map((item) => item.label),
+      data: trendItems.value.map((item) => formatHourLabel(item.timestamp)),
       axisLine: { lineStyle: { color: '#e4e4e7' } },
       axisTick: { show: false },
       axisLabel: { color: '#71717a', fontSize: 11 }

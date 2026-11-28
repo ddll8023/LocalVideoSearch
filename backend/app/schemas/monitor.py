@@ -21,7 +21,8 @@ class SitePerformanceItemResponse(BaseModel):
 class TrendPointResponse(BaseModel):
     """趋势点"""
 
-    label: str = ""
+    # 趋势桶起点，epoch 毫秒，展示标签由前端按浏览者时区格式化
+    timestamp: int = 0
     search_count: int = 0
     error_count: int = 0
     average_response_time: int = 0
@@ -44,7 +45,8 @@ class ClientActivityItemResponse(BaseModel):
     client_ip: str = ""
     operation_count: int = 0
     request_count: int = 0
-    latest_time: str = ""
+    # 最近活跃时刻，epoch 毫秒
+    latest_time: int = 0
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -122,7 +124,8 @@ class SystemHealthResponse(BaseModel):
     error_count: int = 0
     warning_count: int = 0
     average_response_time: int = 0
-    latest_log_time: str = ""
+    # 最新日志时刻，epoch 毫秒
+    latest_log_time: int = 0
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -131,8 +134,7 @@ class RealTimeSummaryResponse(BaseModel):
     """实时摘要响应"""
 
     running: bool = True
-    generated_at: str = ""
-    latest_log_time: str = ""
+    latest_log_time: int = 0
     recent_requests: int = 0
     recent_errors: int = 0
 

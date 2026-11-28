@@ -73,7 +73,7 @@ def get_log_stats():
         request_count=types.get("request", 0),
         operation_count=types.get("operation", 0),
         recent_error_count=recent_error_count,
-        latest_time=str(latest_entry.get("time") or ""),
+        latest_time=int(latest_entry.get("timestamp") or 0),
         levels=levels,
         types=types,
     )
@@ -152,13 +152,13 @@ def _filter_log_records(
     records: list[tuple[dict, str]],
     log_type: str | None,
     level: str | None,
-    start_time: str | None,
-    end_time: str | None,
+    start_time: int | None,
+    end_time: int | None,
     keyword: str | None,
 ):
-    """过滤日志记录"""
-    start_timestamp = _parse_time_to_timestamp(start_time)
-    end_timestamp = _parse_time_to_timestamp(end_time)
+    """过滤日志记录（start_time/end_time 为毫秒时间戳）"""
+    start_timestamp = start_time or 0
+    end_timestamp = end_time or 0
     keyword_lower = (keyword or "").strip().lower()
     log_type_text = (log_type or "").strip()
     level_text = (level or "").strip().upper()
@@ -252,8 +252,7 @@ def _parse_time_to_timestamp(time_text: str | None):
     if normalized_text.isdigit():
         return int(normalized_text)
     try:
-        if normalized_text.endswith("Z"):
-            normalized_text = normalized_text[:-1]
+        # fromisoformat（3.11+）原生支持 Z 与时区偏移，tz-aware 字符串按声明时区换算
         return int(datetime.fromisoformat(normalized_text).timestamp() * 1000)
     except ValueError:
         return None

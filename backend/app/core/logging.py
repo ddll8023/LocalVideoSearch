@@ -1,6 +1,6 @@
 """日志配置工具"""
 from contextvars import ContextVar, Token
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 import logging
 import logging.handlers
@@ -35,7 +35,8 @@ class JsonLineFormatter(logging.Formatter):
         """格式化日志记录"""
         log_entry = {
             "id": f"{str(uuid.uuid4())[:8]}-{int(record.created * 1000) % 100000}",
-            "time": datetime.fromtimestamp(record.created).strftime(
+            # time 为真 UTC（Z 后缀名副其实），timestamp 恒为 epoch 毫秒，时区展示由前端本地化
+            "time": datetime.fromtimestamp(record.created, tz=timezone.utc).strftime(
                 "%Y-%m-%dT%H:%M:%S.%f"
             )[:-3]
             + "Z",

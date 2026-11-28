@@ -74,7 +74,7 @@
         @click="selectedLog = item"
       >
         <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-          <span>{{ item.time || item.timestamp }}</span>
+          <span>{{ formatDateTime(item.timestamp || item.time) }}</span>
           <span :class="levelClassMap[item.level] || 'rounded bg-zinc-100 px-2 py-0.5 text-zinc-600'">
             {{ item.level || '-' }}
           </span>
@@ -98,7 +98,7 @@
     </div>
 
     <AppModal v-model="detailVisible" title="日志详情" max-width="max-w-2xl">
-      <p class="text-xs text-zinc-500">{{ selectedLog?.time || selectedLog?.timestamp }}</p>
+      <p class="text-xs text-zinc-500">{{ formatDateTime(selectedLog?.timestamp || selectedLog?.time) }}</p>
       <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
         <div v-for="item in selectedLogFields" :key="item.label" class="rounded-md border border-zinc-100 bg-zinc-50 p-3">
           <dt class="text-xs text-zinc-500">{{ item.label }}</dt>
@@ -140,6 +140,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 
 import { useToastStore } from '@/stores/toast'
 import { clearLogs, exportLogs, getLogStats, querySystemLogs } from '@/api/logs'
+import { formatDateTime } from '@/utils/format'
 import AppAlert from '@/components/base/AppAlert.vue'
 import AppConfirm from '@/components/base/AppConfirm.vue'
 import AppEmptyState from '@/components/base/AppEmptyState.vue'
@@ -237,7 +238,7 @@ const statItems = computed(() => [
   { label: '请求日志', value: stats.value.request_count ?? 0, icon: ['fas', 'server'] },
   { label: '操作日志', value: stats.value.operation_count ?? 0, icon: ['fas', 'pen'] },
   { label: '最近错误', value: stats.value.recent_error_count ?? 0, icon: ['fas', 'triangle-exclamation'] },
-  { label: '最新时间', value: stats.value.latest_time || '-', icon: ['fas', 'clock-rotate-left'] }
+  { label: '最新时间', value: formatDateTime(stats.value.latest_time) || '-', icon: ['fas', 'clock-rotate-left'] }
 ])
 
 const detailVisible = computed({
@@ -276,14 +277,19 @@ const loadStats = async () => {
   stats.value = response.data || {}
 }
 
+/**
+ * datetime-local 输入值按浏览者本地时区转毫秒时间戳，空值返回 undefined
+ */
+const toEpochMs = (value) => (value ? new Date(value).getTime() : undefined)
+
 const loadLogs = async () => {
   const response = await querySystemLogs({
     page: pagination.value.page,
     pageSize: pagination.value.page_size,
     logType: filters.logType || undefined,
     level: filters.level || undefined,
-    startTime: filters.startTime || undefined,
-    endTime: filters.endTime || undefined,
+    startTime: toEpochMs(filters.startTime),
+    endTime: toEpochMs(filters.endTime),
     keyword: filters.keyword || undefined
   })
   logs.value = response.data?.lists || []
@@ -345,8 +351,8 @@ const handleExportLogs = async () => {
     const response = await exportLogs({
       logType: filters.logType || undefined,
       level: filters.level || undefined,
-      startTime: filters.startTime || undefined,
-      endTime: filters.endTime || undefined,
+      startTime: toEpochMs(filters.startTime),
+      endTime: toEpochMs(filters.endTime),
       keyword: filters.keyword || undefined,
       exportFormat: exportFormat.value
     })
